@@ -295,6 +295,7 @@ export function caminhosParaCaber(compra: CompraSimulada, s: Simulacao, d: Dados
   }
 
   // Juntar: o que sobra livre sem a parcela, limitado ao que a meta nova poderia pedir.
+  // Sem pagamentos: o servidor usa os reais do mês, então a sobra dele pode diferir um pouco (conta variável paga com outro valor).
   const totais = totaisDoMes(compromissosDoMes(d.contas, d.dividas, d.plano, [], agora), d.renda);
   const ativas = d.metas.filter((m) => !situacaoDaMeta(m, agora).concluida);
   const sobraDoMes = dinheiroDoMes({ renda: totais.renda, contas: totais.contas, parcelas: totais.parcelas, metas: ativas, orcamentos: d.orcamentos }).sobra;
@@ -308,6 +309,10 @@ export function caminhosParaCaber(compra: CompraSimulada, s: Simulacao, d: Dados
   };
   caminhos.push({ tipo: "juntar", ...juntando(livre) });
   const corte = cortes.reduce((t, x) => t + x.valor, 0);
-  if (corte > 0) caminhos.push({ tipo: "juntar-rapido", ...juntando(livre + corte), cortes });
+  // Cortar categoria não libera orçamento: o total também fica sob a sobra do mês, ou a meta seria recusada.
+  if (corte > 0) {
+    const rapido = juntando(Math.min(livre + corte, sobraDoMes ?? Infinity));
+    if (rapido.meses < Math.ceil(compra.valor / livre)) caminhos.push({ tipo: "juntar-rapido", ...rapido, cortes });
+  }
   return caminhos;
 }

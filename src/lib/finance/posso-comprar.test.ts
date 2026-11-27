@@ -203,6 +203,18 @@ describe("posso-comprar", () => {
       expect(rapido.meses).toBeLessThan(normal.meses);
     });
 
+    test("juntar-rapido não passa da sobra do mês quando um orçamento aperta", () => {
+      const comOrcamento = { ...comCortes, orcamentos: [{ categoria: "Mercado" as const, limite: 200000 }] };
+      const todos = caminhos(atrasa, comOrcamento);
+      const sobra = sobraDoMes(comOrcamento);
+      for (const x of todos) if (x.tipo !== "gastar-menos") expect(x.porMes).toBeLessThanOrEqual(sobra);
+      expect(todos.some((x) => x.tipo === "juntar-rapido")).toBe(false);
+      // folga parcial: o rápido existe, mas limitado à sobra
+      const folgado = { ...comCortes, orcamentos: [{ categoria: "Mercado" as const, limite: 100000 }] };
+      const r = caminhos(atrasa, folgado).find((x) => x.tipo === "juntar-rapido");
+      expect(r?.porMes).toBeLessThanOrEqual(sobraDoMes(folgado));
+    });
+
     test("sem sobra livre, não há caminho de juntar", () => {
       const semSobra = { ...comCortes, renda: { valor: 200000, dia: 5 } };
       expect(caminhos(atrasa, semSobra).some((x) => x.tipo === "juntar" || x.tipo === "juntar-rapido")).toBe(false);
