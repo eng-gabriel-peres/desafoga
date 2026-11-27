@@ -151,8 +151,9 @@ function parcelasExtras(d: DadosDaSimulacao, agora: Date): { primeiroMes: string
   const ligadas = new Set(d.parceladas.map((p) => p.compraId).filter(Boolean));
   // A parcela é cobrada a partir do mês seguinte ao da compra.
   for (const c of d.compras) {
-    if (!parcelada(c) || c.parceladaId || ligadas.has(c.id) || !c.valorDaParcela) continue;
-    extras.push({ primeiroMes: somarMeses(chaveDoMes(new Date(c.quando)), 1), parcelas: c.parcelas!, valor: c.valorDaParcela });
+    if (!parcelada(c) || c.parceladaId || ligadas.has(c.id)) continue;
+    // Sem o valor da parcela, vale a divisão do total.
+    extras.push({ primeiroMes: somarMeses(chaveDoMes(new Date(c.quando)), 1), parcelas: c.parcelas!, valor: c.valorDaParcela || Math.round(c.valor / c.parcelas!) });
   }
   for (const p of d.decididas) {
     if (p.decisao !== "comprar" || p.compraId || !p.decididaEm) continue;

@@ -117,6 +117,13 @@ describe("posso-comprar", () => {
     expect(s.conta.compromissos).toBe(100000 + 75000);
   });
 
+  test("parcelada à mão sem valor da parcela conta pela divisão do total", () => {
+    const semParcela = { ...base, compras: [...base.compras, compraManual({ valor: 900000, parcelas: 12, quando: diasAtras(40) })] };
+    const s = simularCompra(compra({ valor: 100000, parcelas: 1 }), semParcela, agora);
+    expect(s.conta.compromissos).toBe(100000 + 75000);
+    expect(s.conta.diaADia).toBe(60000);
+  });
+
   test("compra decidida sem compraId conta por 30 dias", () => {
     const pequena = compra({ valor: 100000, parcelas: 1 });
     const recente = simularCompra(pequena, { ...base, decididas: [pensada({})] }, agora);
