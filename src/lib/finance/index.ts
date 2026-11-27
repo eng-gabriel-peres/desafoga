@@ -19,3 +19,4 @@ export * from "./eventos";
 export * from "./avaliacao";
 export * from "./mes";
 export * from "./cartao";
+export * from "./posso-comprar";
