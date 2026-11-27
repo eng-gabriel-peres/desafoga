@@ -5,7 +5,7 @@
  */
 import type { ContextoAssistente, EstadoConversa } from "@/lib/assistente/conversa";
 import { ESTADO_INICIAL } from "@/lib/assistente/conversa";
-import { AVISOS_PADRAO, cabeNoMes, chaveDoDia, compromissosDoMes, dinheiroDoMes, metaNoMes, notaMedia, totaisDoMes, type DinheiroDoMes, type Frequencia, ROTINA_PADRAO, type ConfigDosAvisos, situacaoDaMeta, type CategoriaDaConta, type CheckIn, type ContaFixa, type Pagamento, type Periodo, type Renda, type Rotina, type Categoria, type Emocao, type Estrategia, type Necessidade, type TipoDivida, type TipoLancamento } from "@/lib/finance";
+import { AVISOS_PADRAO, cartoesDasFontes, cabeNoMes, chaveDoDia, compromissosDoMes, dinheiroDoMes, metaNoMes, notaMedia, totaisDoMes, type DinheiroDoMes, type Frequencia, ROTINA_PADRAO, type ConfigDosAvisos, situacaoDaMeta, type CategoriaDaConta, type CheckIn, type ContaFixa, type Pagamento, type Periodo, type Renda, type Rotina, type Categoria, type Emocao, type Estrategia, type Necessidade, type TipoDivida, type TipoLancamento, type CompraPensada, type DadosDaSimulacao, type DecisaoDaCompra, type NecessidadeDaCompra, type NovaCompraPensada, type TipoDaCompra, type Veredito } from "@/lib/finance";
 import { avisoDeMetaConcluida } from "@/lib/assistente/textos";
 import { Prisma } from "@/generated/prisma/client";
 import type {
@@ -30,7 +30,7 @@ import type {
 } from "@/services/tipos";
 import { avisoDeCompraAlta, avisoDeDiaDificil, avisoDeSugestao, mensagemDeSugestao, nomeDeCompraDaFatura } from "../regras";
 import { hojeEmBrasilia } from "@/lib/luana/lancamentos";
-import { avisarUmaVez } from "./repositorio-banco";
+import { avisarUmaVez, conexoes, parceladas } from "./repositorio-banco";
 import { conferirConquistas } from "./repositorio-conquistas";
 import { avisarCompraForaDaRegra } from "./repositorio-eventos";
 import { cartaoDaPessoa, cartoesDaPessoa } from "./repositorio-dinheiro";
@@ -320,6 +320,97 @@ export async function contextoDoAssistente(pessoaId: string, canal: Canal, agora
     canal,
     cartoes: cartoes.map((x) => ({ id: x.id, nome: x.nome })),
     acompanhaODinheiro: cartoes.length > 0 || saldoInformado > 0,
+  };
+}
+
+// ---------- posso comprar? ----------
+
+function paraCompraPensada(c: Prisma.CompraPensadaModel): CompraPensada {
+  return {
+    id: c.id,
+    item: c.item,
+    tipo: c.tipo as TipoDaCompra,
+    valor: c.valor,
+    parcelas: c.parcelas,
+    taxaMensal: c.taxaMensal,
+    necessidade: c.necessidade as NecessidadeDaCompra | null,
+    veredito: c.veredito as Veredito,
+    decisao: c.decisao as DecisaoDaCompra | null,
+    metaId: c.metaId,
+    compraId: c.compraId,
+    lembrarEm: c.lembrarEm ? c.lembrarEm.toISOString().slice(0, 10) : null,
+    criadaEm: c.criadaEm.toISOString(),
+    decididaEm: c.decididaEm ? c.decididaEm.toISOString() : null,
+  };
+}
+
+/** As últimas 60 compras pensadas, as mais recentes primeiro. */
+export async function comprasPensadas(pessoaId: string): Promise<CompraPensada[]> {
+  const lista = await prisma().compraPensada.findMany({ where: { pessoaId }, orderBy: { criadaEm: "desc" }, take: 60 });
+  return lista.map(paraCompraPensada);
+}
+
+export async function pensarCompra(pessoaId: string, c: NovaCompraPensada & { id?: string }, agora = new Date()): Promise<CompraPensada> {
+  const criada = await prisma().compraPensada.create({
+    data: {
+      ...(c.id ? { id: c.id } : {}),
+      pessoaId,
+      item: c.item,
+      tipo: c.tipo,
+      valor: c.valor,
+      parcelas: c.parcelas,
+      taxaMensal: c.taxaMensal,
+      necessidade: c.necessidade,
+      veredito: c.veredito,
+      criadaEm: agora,
+    },
+  });
+  return paraCompraPensada(criada);
+}
+
+/** "Decidir amanhã" grava o lembrete para o dia seguinte em Brasília. */
+export async function decidirCompra(
+  pessoaId: string,
+  id: string,
+  d: { decisao: DecisaoDaCompra; metaId?: string | null; compraId?: string | null },
+  agora = new Date(),
+): Promise<CompraPensada> {
+  const lembrarEm = d.decisao === "amanha" ? new Date(dataDoDia(hojeEmBrasilia(agora)).getTime() + 86_400_000) : null;
+  const r = await prisma().compraPensada.updateMany({
+    where: { id, pessoaId },
+    data: { decisao: d.decisao, decididaEm: agora, lembrarEm, metaId: d.metaId ?? null, compraId: d.compraId ?? null },
+  });
+  if (!r.count) throw new NaoEncontrado("Compra não encontrada.");
+  return paraCompraPensada(await prisma().compraPensada.findUniqueOrThrow({ where: { id } }));
+}
+
+/** Tudo o que o simulador lê da pessoa: o mesmo que a tela "Próximos meses" e a Luana usam. */
+export async function dadosDaSimulacao(pessoaId: string, agora = new Date()): Promise<DadosDaSimulacao> {
+  const desde = new Date(agora.getTime() - 31 * 86_400_000);
+  const [rd, contas, dv, pl, par, cx, fat, mt, cp, orc, decididas] = await Promise.all([
+    renda(pessoaId),
+    contasFixas(pessoaId),
+    dividas(pessoaId),
+    plano(pessoaId),
+    parceladas(pessoaId),
+    conexoes(pessoaId),
+    faturas(pessoaId),
+    metas(pessoaId),
+    compras(pessoaId),
+    orcamentos(pessoaId),
+    prisma().compraPensada.findMany({ where: { pessoaId, decisao: "comprar", decididaEm: { gte: desde } }, orderBy: { criadaEm: "desc" } }),
+  ]);
+  return {
+    renda: rd,
+    contas,
+    dividas: dv,
+    plano: { valorMensal: pl.valorMensal, estrategia: pl.estrategia },
+    parceladas: par,
+    cartoes: cartoesDasFontes(cx.flatMap((c) => c.contas), fat),
+    metas: mt,
+    compras: cp,
+    orcamentos: orc,
+    decididas: decididas.map(paraCompraPensada),
   };
 }
 
