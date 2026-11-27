@@ -60,6 +60,18 @@ describe.skipIf(!url)("compras pensadas (banco)", () => {
     const { id } = await repo.pensarCompra(pessoaId, nova);
     const r = await repo.decidirCompra(pessoaId, id, { decisao: "guardar", metaId: "meta-1" });
     expect(r).toMatchObject({ decisao: "guardar", metaId: "meta-1", lembrarEm: null });
+    const { id: outra } = await repo.pensarCompra(pessoaId, nova);
+    const c = await repo.decidirCompra(pessoaId, outra, { decisao: "comprar", compraId: "compra-1" });
+    expect(c).toMatchObject({ decisao: "comprar", compraId: "compra-1", metaId: null });
+  });
+
+  it("decidir de novo sem metaId/compraId mantém o que estava; null limpa", async () => {
+    const { id } = await repo.pensarCompra(pessoaId, nova);
+    await repo.decidirCompra(pessoaId, id, { decisao: "guardar", metaId: "meta-1", compraId: "compra-1" });
+    const mantida = await repo.decidirCompra(pessoaId, id, { decisao: "comprar" });
+    expect(mantida).toMatchObject({ decisao: "comprar", metaId: "meta-1", compraId: "compra-1" });
+    const limpa = await repo.decidirCompra(pessoaId, id, { decisao: "desistir", metaId: null });
+    expect(limpa).toMatchObject({ metaId: null, compraId: "compra-1" });
   });
 
   it("compra de outra pessoa não é encontrada", async () => {
@@ -84,5 +96,52 @@ describe.skipIf(!url)("compras pensadas (banco)", () => {
     expect(d.cartoes).toEqual([]);
     expect(d.decididas.map((c) => c.id)).toEqual([a.id]);
     expect(d.plano).toHaveProperty("estrategia");
+  });
+
+  describe("rotas", () => {
+    let chamar: (acao: string, args: unknown[], sessao: unknown) => Promise<unknown>;
+    let entrar: (perfil: string, atual?: unknown) => Promise<{ pessoa?: { id: string } | null }>;
+
+    beforeAll(async () => {
+      const { lerSessao } = await import("./sessao");
+      const { executar } = await import("./rotas");
+      chamar = (acao, args, sessao) => executar(acao as never, args, { rede: null, sessao: sessao as never, definirSessao: () => {} });
+      entrar = async (perfil, atual = null) => {
+        let nova: { token: string } | null | undefined;
+        await executar("sessao.entrarNaDemo" as never, [perfil], { rede: null, sessao: atual as never, definirSessao: (s) => (nova = s) });
+        return (await lerSessao(nova!.token))!;
+      };
+    });
+
+    it("a pessoa pensa, lista e decide a própria compra", async () => {
+      const ana = await entrar("ana");
+      const p = ana.pessoa!.id;
+      const guardada = (await chamar("comprasPensadas.pensar", [p, nova], ana)) as { id: string };
+      expect(await chamar("comprasPensadas.listar", [p], ana)).toEqual(expect.arrayContaining([expect.objectContaining({ id: guardada.id })]));
+      const r = await chamar("comprasPensadas.decidir", [p, guardada.id, { decisao: "desistir" }], ana);
+      expect(r).toMatchObject({ decisao: "desistir" });
+    });
+
+    it("recusa valor 0, valor acima de R$ 1 milhão e mais de 24 parcelas", async () => {
+      const ana = await entrar("ana");
+      const p = ana.pessoa!.id;
+      await expect(chamar("comprasPensadas.pensar", [p, { ...nova, valor: 0 }], ana)).rejects.toThrow("Argumentos inválidos");
+      await expect(chamar("comprasPensadas.pensar", [p, { ...nova, valor: 100_000_001 }], ana)).rejects.toThrow("Argumentos inválidos");
+      await expect(chamar("comprasPensadas.pensar", [p, { ...nova, parcelas: 25 }], ana)).rejects.toThrow("Argumentos inválidos");
+      await expect(chamar("comprasPensadas.pensar", [p, { ...nova, taxaMensal: 0.5 }], ana)).rejects.toThrow("Argumentos inválidos");
+      await expect(chamar("comprasPensadas.pensar", [p, { ...nova, tipo: "carro" }], ana)).rejects.toThrow("Argumentos inválidos");
+    });
+
+    it("o profissional não pensa nem decide em nome da pessoa", async () => {
+      const ana = await entrar("ana");
+      const paula = await entrar("paula", ana);
+      const p = ana.pessoa!.id;
+      await expect(chamar("comprasPensadas.pensar", [p, nova], paula)).rejects.toThrow();
+      expect(await repo.comprasPensadas(p)).toEqual([]);
+      const { id } = await repo.pensarCompra(p, nova);
+      await expect(chamar("comprasPensadas.decidir", [p, id, { decisao: "comprar" }], paula)).rejects.toThrow();
+      await expect(chamar("comprasPensadas.listar", [p], paula)).rejects.toThrow();
+      expect((await repo.comprasPensadas(p))[0].decisao).toBeNull();
+    });
   });
 });

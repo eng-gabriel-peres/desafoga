@@ -493,6 +493,44 @@ const ACOES = {
     },
   ),
 
+  // ----- compras pensadas ("Posso comprar?") -----
+  "comprasPensadas.listar": acao(z.tuple([id]), async ([p], { sessao }) => {
+    exigirAPropriaPessoa(sessao, p);
+    return repo.comprasPensadas(p);
+  }),
+  "comprasPensadas.pensar": acao(
+    z.tuple([
+      id,
+      z.object({
+        item: texto(60),
+        tipo: z.enum(["celular", "eletronico", "roupa", "beleza", "casa", "viagem", "educacao", "outra"]),
+        valor: centavos.min(100).max(100_000_000),
+        parcelas: z.number().int().min(1).max(24),
+        taxaMensal: z.number().min(0).max(0.2),
+        necessidade: z.enum(["preciso", "quero", "impulso"]).nullable(),
+        veredito: z.enum(["cabe", "atrasa-metas", "nao-compraria", "esperaria"]),
+      }),
+    ]),
+    async ([p, c], { sessao }) => {
+      exigirAPropriaPessoa(sessao, p);
+      return repo.pensarCompra(p, c);
+    },
+  ),
+  "comprasPensadas.decidir": acao(
+    z.tuple([
+      id,
+      id,
+      z.object({
+        decisao: z.enum(["comprar", "guardar", "amanha", "desistir"]),
+        metaId: id.nullable().optional(),
+        compraId: id.nullable().optional(),
+      }),
+    ]),
+    async ([p, c, d], { sessao }) => {
+      exigirAPropriaPessoa(sessao, p);
+      return repo.decidirCompra(p, c, d);
+    },
+  ),
   // ----- orçamento e metas -----
   "orcamentos.listar": acao(z.tuple([id]), async ([p], { sessao }) => {
     await exigirVer(sessao, p);

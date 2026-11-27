@@ -29,6 +29,7 @@ import type {
   Renda,
   Rotina,
 } from "./tipos";
+import type { CompraPensada, DecisaoDaCompra, NovaCompraPensada } from "@/lib/finance";
 import type { CampoDaDivida, CompraParcelada, ModoCompras } from "@/lib/banco/tipos";
 import type { Categoria, DadosDoBanco, LeituraDeDocumento, Necessidade, ResultadoDaSincronizacao } from "./tipos";
 import type { ConfigDosAvisos, Conquista, IconeDaConquista, TipoDeConquista } from "./tipos";
@@ -123,6 +124,13 @@ export interface MetasService {
   incentivar(pessoaId: string, metaId: string): Promise<{ whatsapp: boolean }>;
   /** Manda agora o lembrete de guardar (no WhatsApp, se conectado; senão no chat do app). */
   lembrar(pessoaId: string, metaId: string): Promise<{ whatsapp: boolean }>;
+}
+
+export interface ComprasPensadasService {
+  listar(pessoaId: string): Promise<CompraPensada[]>;
+  pensar(pessoaId: string, c: NovaCompraPensada): Promise<CompraPensada>;
+  /** `undefined` mantém a meta ou a compra ligadas; `null` tira. */
+  decidir(pessoaId: string, id: string, d: { decisao: DecisaoDaCompra; metaId?: string | null; compraId?: string | null }): Promise<CompraPensada>;
 }
 
 export interface NovaConquista {
@@ -311,6 +319,7 @@ export interface Servicos {
   dividas: DividasService;
   orcamentos: OrcamentosService;
   metas: MetasService;
+  comprasPensadas: ComprasPensadasService;
   conquistas: ConquistasService;
   configDosAvisos: ConfigDosAvisosService;
   eventos: EventosService;

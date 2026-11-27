@@ -378,7 +378,7 @@ export async function decidirCompra(
   const lembrarEm = d.decisao === "amanha" ? new Date(dataDoDia(hojeEmBrasilia(agora)).getTime() + 86_400_000) : null;
   const r = await prisma().compraPensada.updateMany({
     where: { id, pessoaId },
-    data: { decisao: d.decisao, decididaEm: agora, lembrarEm, metaId: d.metaId ?? null, compraId: d.compraId ?? null },
+    data: { decisao: d.decisao, decididaEm: agora, lembrarEm, ...(d.metaId !== undefined ? { metaId: d.metaId } : {}), ...(d.compraId !== undefined ? { compraId: d.compraId } : {}) },
   });
   if (!r.count) throw new NaoEncontrado("Compra não encontrada.");
   return paraCompraPensada(await prisma().compraPensada.findUniqueOrThrow({ where: { id } }));
