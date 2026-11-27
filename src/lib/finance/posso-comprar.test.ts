@@ -1,7 +1,9 @@
 import { describe, expect, test } from "vitest";
 import type { CompraParcelada } from "@/lib/banco/tipos";
-import { gastoDoDiaADia, parcelaDaCompra, simularCompra, taxaPelaParcela, type CompraPensada, type CompraSimulada, type DadosDaSimulacao } from "./posso-comprar";
-import type { Compra, ContaFixa, Divida, Meta } from "./tipos";
+import { caminhosParaCaber, gastoDoDiaADia, parcelaDaCompra, simularCompra, taxaPelaParcela, type CompraPensada, type CompraSimulada, type DadosDaSimulacao } from "./posso-comprar";
+import { compromissosDoMes, totaisDoMes } from "./contas";
+import { dinheiroDoMes } from "./mes";
+import type { Categoria, Compra, ContaFixa, Divida, Meta } from "./tipos";
 
 const agora = new Date(2026, 10, 27, 12); // 27 de novembro de 2026
 const diasAtras = (n: number) => new Date(agora.getTime() - n * 86_400_000).toISOString();
@@ -141,5 +143,79 @@ describe("posso-comprar", () => {
     };
     const s = simularCompra(compra({ valor: 100000, parcelas: 1 }), { ...base, parceladas: [doBanco], decididas: [pensada({})] }, agora);
     expect(s.conta.compromissos).toBe(100000 + 30900);
+  });
+
+  describe("caminhosParaCaber", () => {
+    const naCategoria = (categoria: Categoria, diasDepois: number, valor: number): Compra => ({ ...compraAVista(diasDepois, valor), id: `${categoria}${diasDepois}`, categoria });
+    // Lazer R$ 500/mês e Roupa R$ 300/mês, além do Mercado de R$ 600/mês.
+    const comCortes: DadosDaSimulacao = {
+      ...base,
+      renda: { valor: 400000, dia: 5 },
+      compras: [...base.compras, ...[90, 60, 30].flatMap((d) => [naCategoria("Lazer", d, 50000), naCategoria("Roupa", d, 30000)])],
+    };
+    const media: Partial<Record<Categoria, number>> = { Lazer: 50000, Roupa: 30000, Mercado: 60000 };
+    const atrasa = compra({ valor: 660000, parcelas: 6 }); // parcela R$ 1.100: faltam R$ 200 por mês
+    const caminhos = (c: CompraSimulada, d: DadosDaSimulacao) => caminhosParaCaber(c, simularCompra(c, d, agora), d, agora);
+    const sobraDoMes = (d: DadosDaSimulacao) => {
+      const t = totaisDoMes(compromissosDoMes(d.contas, d.dividas, d.plano, [], agora), d.renda);
+      return dinheiroDoMes({ renda: t.renda, contas: t.contas, parcelas: t.parcelas, metas: d.metas, orcamentos: d.orcamentos }).sobra!;
+    };
+
+    test("gastar menos só aparece quando não cabe, e corta no máximo 30% das categorias de corte", () => {
+      expect(simularCompra(atrasa, comCortes, agora).veredito).toBe("atrasa-metas");
+      const c = caminhos(atrasa, comCortes).find((x) => x.tipo === "gastar-menos");
+      expect(c).toBeDefined();
+      if (c?.tipo !== "gastar-menos") return;
+      expect(c.porMes).toBe(20000);
+      expect(c.cortes.reduce((s, x) => s + x.valor, 0)).toBe(c.porMes);
+      for (const corte of c.cortes) expect(corte.valor).toBeLessThanOrEqual(Math.round(media[corte.categoria]! * 0.3));
+      expect(c.cortes.map((x) => x.categoria)).not.toContain("Mercado");
+    });
+
+    test("sem caminho de corte quando 30% não basta", () => {
+      // base só tem Mercado: nada para cortar.
+      const c = compra({ valor: 600000, parcelas: 6 });
+      expect(simularCompra(c, base, agora).veredito).toBe("atrasa-metas");
+      expect(caminhos(c, base).some((x) => x.tipo === "gastar-menos" || x.tipo === "juntar-rapido")).toBe(false);
+      // com Lazer e Roupa, mas faltando mais que os 30% (R$ 240)
+      const grande = compra({ valor: 720000, parcelas: 6 }); // parcela R$ 1.200: faltam R$ 300
+      expect(caminhos(grande, comCortes).some((x) => x.tipo === "gastar-menos")).toBe(false);
+    });
+
+    test("juntar: meses = ceil(valor à vista / livre por mês), e o livre não passa de dinheiroDoMes().sobra", () => {
+      const j = caminhos(atrasa, comCortes).find((x) => x.tipo === "juntar")!;
+      expect(j.porMes).toBe(90000); // 4000 - 1000 - 1400 - 300 - 400
+      expect(j.porMes).toBeLessThanOrEqual(sobraDoMes(comCortes));
+      expect(j.meses).toBe(Math.ceil(atrasa.valor / j.porMes));
+      expect(j.mesDaCompra).toBe("2027-07");
+      // orçamentos reduzem a sobra do mês: o livre acompanha, para a meta não ser recusada.
+      const comOrcamento = { ...comCortes, orcamentos: [{ categoria: "Mercado" as const, limite: 200000 }] };
+      const apertado = caminhos(atrasa, comOrcamento).find((x) => x.tipo === "juntar")!;
+      expect(apertado.porMes).toBe(sobraDoMes(comOrcamento));
+      expect(apertado.porMes).toBeLessThan(90000);
+    });
+
+    test("juntar-rapido chega antes de juntar", () => {
+      const todos = caminhos(atrasa, comCortes);
+      const normal = todos.find((x) => x.tipo === "juntar")!;
+      const rapido = todos.find((x) => x.tipo === "juntar-rapido")!;
+      expect(rapido.porMes).toBe(normal.porMes + 20000);
+      expect(rapido.meses).toBeLessThan(normal.meses);
+    });
+
+    test("sem sobra livre, não há caminho de juntar", () => {
+      const semSobra = { ...comCortes, renda: { valor: 200000, dia: 5 } };
+      expect(caminhos(atrasa, semSobra).some((x) => x.tipo === "juntar" || x.tipo === "juntar-rapido")).toBe(false);
+    });
+
+    test("veredito 'cabe' não oferece gastar menos", () => {
+      const c = compra({ valor: 300000, parcelas: 6 });
+      expect(simularCompra(c, comCortes, agora).veredito).toBe("cabe");
+      expect(caminhos(c, comCortes).some((x) => x.tipo === "gastar-menos" || x.tipo === "juntar-rapido")).toBe(false);
+    });
+
+    test("sem renda, nenhum caminho", () => {
+      expect(caminhos(atrasa, { ...comCortes, renda: null })).toEqual([]);
+    });
   });
 });

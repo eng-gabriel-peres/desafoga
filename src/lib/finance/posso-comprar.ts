@@ -5,8 +5,9 @@
  * como fração ao mês.
  */
 import type { CompraParcelada } from "@/lib/banco/tipos";
+import { compromissosDoMes, totaisDoMes } from "./contas";
 import { chaveDoMes } from "./datas";
-import { metaNoMes } from "./mes";
+import { dinheiroDoMes, metaNoMes } from "./mes";
 import { previsaoDeTermino, situacaoDaMeta } from "./metas";
 import { proximosMeses, type CartaoNoMes } from "./proximos-meses";
 import type { Categoria, Compra, ContaFixa, Divida, Estrategia, Meta, Orcamento, Renda } from "./tipos";
@@ -251,4 +252,62 @@ export function simularCompra(compra: CompraSimulada, d: DadosDaSimulacao, agora
     lacunas,
     conta: { renda: R, compromissos: pior.C, diaADia: G, metas: M, folga },
   };
+}
+
+/** Categorias de onde dá para tirar um pouco; nunca Mercado nem Farmácia. */
+export const CATEGORIAS_DE_CORTE: Categoria[] = ["Comida pronta", "Lazer", "Roupa", "Presente", "Outro"];
+/** O máximo que se corta de cada categoria: fração da média mensal dela. */
+export const CORTE_MAXIMO = 0.3;
+
+export type Caminho =
+  | { tipo: "gastar-menos"; porMes: number; cortes: { categoria: Categoria; valor: number }[] }
+  | { tipo: "juntar"; porMes: number; meses: number; mesDaCompra: string }
+  | { tipo: "juntar-rapido"; porMes: number; meses: number; mesDaCompra: string; cortes: { categoria: Categoria; valor: number }[] };
+
+/**
+ * Caminhos para a compra caber: gastar menos (só se não cabe), juntar para
+ * comprar à vista e juntar mais rápido (somando o corte). O livre por mês nunca
+ * passa da sobra de `dinheiroDoMes`, o mesmo limite que `conferirNoMes` aplica a
+ * uma meta nova: a meta criada a partir do caminho não é recusada.
+ */
+export function caminhosParaCaber(compra: CompraSimulada, s: Simulacao, d: DadosDaSimulacao, agora: Date): Caminho[] {
+  const { renda: R, compromissos, diaADia, metas, folga } = s.conta;
+  if (R === null || s.sobraComParcela === null) return [];
+  const caminhos: Caminho[] = [];
+
+  // Gastar menos: o que falta por mês, tirado das categorias de corte.
+  const cortes: { categoria: Categoria; valor: number }[] = [];
+  let falta = s.veredito === "cabe" ? 0 : Math.max(0, folga + metas - s.sobraComParcela);
+  if (falta > 0) {
+    const medias = gastoDoDiaADia(d.compras, agora).porCategoria;
+    const podem = CATEGORIAS_DE_CORTE.map((categoria) => ({ categoria, teto: Math.round((medias[categoria] ?? 0) * CORTE_MAXIMO) }))
+      .filter((x) => x.teto > 0)
+      .sort((a, b) => b.teto - a.teto);
+    if (podem.reduce((t, x) => t + x.teto, 0) >= falta) {
+      for (const { categoria, teto } of podem) {
+        const valor = Math.min(teto, falta);
+        if (valor <= 0) break;
+        cortes.push({ categoria, valor });
+        falta -= valor;
+      }
+      caminhos.push({ tipo: "gastar-menos", porMes: cortes.reduce((t, x) => t + x.valor, 0), cortes });
+    }
+  }
+
+  // Juntar: o que sobra livre sem a parcela, limitado ao que a meta nova poderia pedir.
+  const totais = totaisDoMes(compromissosDoMes(d.contas, d.dividas, d.plano, [], agora), d.renda);
+  const ativas = d.metas.filter((m) => !situacaoDaMeta(m, agora).concluida);
+  const sobraDoMes = dinheiroDoMes({ renda: totais.renda, contas: totais.contas, parcelas: totais.parcelas, metas: ativas, orcamentos: d.orcamentos }).sobra;
+  const livre = Math.min(R - compromissos - diaADia - metas - folga, sobraDoMes ?? Infinity);
+  if (livre <= 0) return caminhos;
+
+  const hoje = chaveDoMes(agora);
+  const juntando = (porMes: number) => {
+    const meses = Math.ceil(compra.valor / porMes);
+    return { porMes, meses, mesDaCompra: somarMeses(hoje, meses) };
+  };
+  caminhos.push({ tipo: "juntar", ...juntando(livre) });
+  const corte = cortes.reduce((t, x) => t + x.valor, 0);
+  if (corte > 0) caminhos.push({ tipo: "juntar-rapido", ...juntando(livre + corte), cortes });
+  return caminhos;
 }
