@@ -7,10 +7,10 @@ import { hojeEmBrasilia } from "@/lib/luana/lancamentos";
  * pública: conta por visitante, por endereço de rede e no total do site.
  */
 
-export type Recurso = "texto" | "arquivo" | "audio";
+export type Recurso = "texto" | "arquivo" | "audio" | "codigo" | "conta" | "envio";
 
 /** Pedidos por dia de um mesmo visitante. */
-export const LIMITE_POR_VISITANTE: Record<Recurso, number> = { texto: 200, arquivo: 40, audio: 40 };
+export const LIMITE_POR_VISITANTE: Record<Recurso, number> = { texto: 200, arquivo: 40, audio: 40, codigo: 20, conta: 15, envio: 20 };
 /** Um endereço de rede pode ter várias pessoas (casa, empresa): folga maior. */
 export const FOLGA_POR_REDE = 3;
 /** Teto diário do site inteiro, somando tudo. Ajustável por LIMITE_GLOBAL_DIARIO. */
@@ -26,15 +26,30 @@ export interface Veredito {
 export type Contador = ((chaves: string[], dia: string) => Promise<Map<string, number>>) & {
   /** Lê, sem somar, as chaves pedidas e todas as que começam com o prefixo. */
   ler?: (dia: string, chaves: string[], prefixo: string) => Promise<Map<string, number>>;
+  /** Tira 1 de cada chave no dia (sem passar de zero): devolve uma vaga reservada. */
+  devolver?: (chaves: string[], dia: string) => Promise<void>;
 };
 
-const NOME: Record<Recurso, string> = { texto: "mensagens", arquivo: "arquivos", audio: "áudios" };
+const NOME: Record<Recurso, string> = { texto: "mensagens", arquivo: "arquivos", audio: "áudios", codigo: "tentativas de código", conta: "contas e demonstrações novas", envio: "incentivos e lembretes enviados" };
+
+/**
+ * Tetos do site inteiro por recurso, além do teto geral. Criar conta e demo
+ * tem o seu: não consome a cota das conversas nem é consumido por elas.
+ */
+export const TETO_GLOBAL_POR_RECURSO: Partial<Record<Recurso, number>> = { conta: 1000 };
 
 export function criarLimitador(contar: Contador, limiteGlobal = LIMITE_GLOBAL_PADRAO) {
-  return async function consumir(recurso: Recurso, visitante: string, rede: string | null): Promise<Veredito> {
-    const chaveDoVisitante = `v:${recurso}:${visitante}`;
+  /** `visitante` null: quem chamou não tem identidade confiável; valem só os tetos globais. */
+  return async function consumir(recurso: Recurso, visitante: string | null, rede: string | null): Promise<Veredito> {
+    const chaveDoVisitante = visitante ? `v:${recurso}:${visitante}` : null;
     const chaveDaRede = rede ? `r:${recurso}:${rede}` : null;
-    const chaves = [chaveDoVisitante, "global", ...(chaveDaRede ? [chaveDaRede] : [])];
+    const tetoDoRecurso = TETO_GLOBAL_POR_RECURSO[recurso];
+    const chaveDoRecurso = tetoDoRecurso ? `g:${recurso}` : null;
+    const chaves = [
+      ...(chaveDoVisitante ? [chaveDoVisitante] : []),
+      ...(chaveDoRecurso ? [chaveDoRecurso] : ["global"]),
+      ...(chaveDaRede ? [chaveDaRede] : []),
+    ];
 
     let totais: Map<string, number>;
     try {
@@ -46,10 +61,10 @@ export function criarLimitador(contar: Contador, limiteGlobal = LIMITE_GLOBAL_PA
     }
 
     const limite = LIMITE_POR_VISITANTE[recurso];
-    if ((totais.get(chaveDoVisitante) ?? 0) > limite) {
+    if (chaveDoVisitante && (totais.get(chaveDoVisitante) ?? 0) > limite) {
       return {
         permitido: false,
-        mensagem: `Você chegou ao limite de hoje (${limite} ${NOME[recurso]}). Amanhã eu volto a ${recurso === "texto" ? "responder" : "ler"} normalmente; o que já anotei continua guardado.`,
+        mensagem: `Você chegou ao limite de hoje (${limite} ${NOME[recurso]}). Amanhã eu volto a ${recurso === "texto" ? "responder" : recurso === "envio" ? "enviar" : "ler"} normalmente; o que já anotei continua guardado.`,
       };
     }
     if (chaveDaRede && (totais.get(chaveDaRede) ?? 0) > limite * FOLGA_POR_REDE) {
@@ -57,6 +72,9 @@ export function criarLimitador(contar: Contador, limiteGlobal = LIMITE_GLOBAL_PA
         permitido: false,
         mensagem: "Recebi pedidos demais da sua rede hoje e precisei pausar. Tente de novo amanhã.",
       };
+    }
+    if (chaveDoRecurso && tetoDoRecurso && (totais.get(chaveDoRecurso) ?? 0) > tetoDoRecurso) {
+      return { permitido: false, mensagem: "Muitas contas novas hoje no Desafoga. Tente de novo amanhã." };
     }
     if ((totais.get("global") ?? 0) > limiteGlobal) {
       return {
@@ -87,6 +105,12 @@ export function contadorEmMemoria(): Contador {
       if (doDia === dia && (chaves.includes(chave) || chave.startsWith(prefixo))) saida.set(chave, total);
     }
     return saida;
+  };
+  contar.devolver = async (chaves, dia) => {
+    for (const chave of chaves) {
+      const atual = totais.get(`${dia}|${chave}`) ?? 0;
+      if (atual > 0) totais.set(`${dia}|${chave}`, atual - 1);
+    }
   };
   return contar;
 }
@@ -131,6 +155,10 @@ export function contadorPostgres(url: string): Contador {
     );
     return new Map(r.rows.map((linha) => [linha.chave, linha.total]));
   };
+  contar.devolver = async (chaves, dia) => {
+    await pronto();
+    await pool.query("update uso set total = greatest(total - 1, 0) where dia = $2::date and chave = any($1::text[])", [chaves, dia]);
+  };
   return contar;
 }
 
@@ -147,8 +175,29 @@ function limiteGlobal(): number {
   return Number.isFinite(global) && global > 0 ? global : LIMITE_GLOBAL_PADRAO;
 }
 
+/**
+ * Soma 1 em cada chave no dia, de forma atômica (no Postgres, um único
+ * upsert), e devolve os totais. Serve para contagens de segurança, como as
+ * tentativas do código do WhatsApp.
+ */
+export function somarHoje(chaves: string[]): Promise<Map<string, number>> {
+  return contadorAtual()(chaves, hojeEmBrasilia());
+}
+
+/** Lê os totais de hoje, sem somar. Chave que não existe fica de fora do mapa. */
+export async function lerHoje(chaves: string[]): Promise<Map<string, number>> {
+  const contar = contadorAtual();
+  // Prefixo que nenhuma chave tem: só as chaves pedidas voltam.
+  return contar.ler ? contar.ler(hojeEmBrasilia(), chaves, "\u0000") : new Map();
+}
+
+/** Devolve uma vaga somada com `somarHoje` (por exemplo, quando o envio falhou). */
+export async function devolverHoje(chaves: string[]): Promise<void> {
+  await contadorAtual().devolver?.(chaves, hojeEmBrasilia());
+}
+
 /** Conta um pedido e diz se ele pode ser atendido. */
-export function consumir(recurso: Recurso, visitante: string, rede: string | null): Promise<Veredito> {
+export function consumir(recurso: Recurso, visitante: string | null, rede: string | null): Promise<Veredito> {
   atual ??= criarLimitador(contadorAtual(), limiteGlobal());
   return atual(recurso, visitante, rede);
 }
@@ -201,6 +250,21 @@ export async function usoDeHoje(visitante: string): Promise<UsoDeHoje | null> {
  * Identificador da rede de quem chamou. É um resumo (hash) do endereço que a
  * hospedagem informa: serve para contar, sem guardar o endereço em si.
  */
+/**
+ * Rede de quem chamou, só quando o endereço vem de quem não pode ser enganado:
+ * na Vercel, a própria plataforma preenche x-forwarded-for (descarta o valor
+ * do cliente); fora dela, só atrás de um proxy declarado (CONFIAR_NO_PROXY=1).
+ * Sem isso, o cliente poderia inventar o cabeçalho e escapar do limite.
+ */
+export function redeConfiavel(cabecalhos: Headers): string | null {
+  if (process.env.VERCEL) return redeDe(cabecalhos);
+  if (process.env.CONFIAR_NO_PROXY !== "1") return null;
+  // Atrás do nosso proxy, vale o último endereço da lista: é o que o proxy
+  // acrescentou. Os anteriores vieram do cliente e podem ser inventados.
+  const ultimo = cabecalhos.get("x-forwarded-for")?.split(",").at(-1)?.trim();
+  return ultimo ? createHash("sha256").update(ultimo).digest("hex").slice(0, 16) : null;
+}
+
 export function redeDe(cabecalhos: Headers): string | null {
   const endereco = cabecalhos.get("x-forwarded-for")?.split(",")[0]?.trim();
   return endereco ? createHash("sha256").update(endereco).digest("hex").slice(0, 16) : null;

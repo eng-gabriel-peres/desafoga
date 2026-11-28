@@ -1,0 +1,320 @@
+@import "tailwindcss";
+
+/* Desktop a partir de 1000px: barra lateral e conteúdo em colunas. */
+@custom-variant desk (@media (min-width: 1000px));
+
+/*
+ * Tokens do Desafoga. Claro por padrão; escuro segue o sistema.
+ * Cores conferidas para contraste AA de texto sobre bg, surface e surface2.
+ */
+:root {
+  color-scheme: light;
+  --bg: #eef2f8;
+  --surface: #ffffff;
+  --surface2: #f5f7fb;
+  --ink: #17202e;
+  --muted: #4f5b70;
+  --line: #d3dbe7;
+  --primary: #2350c8;
+  --primary-ink: #ffffff;
+  --primary-soft: #e2e9fb;
+  --good: #146c43;
+  --good-soft: #dcf2e6;
+  --bad: #b4380e;
+  --bad-soft: #fbe4d9;
+  --maybe: #735600;
+  --maybe-soft: #faefcb;
+  /* Escala de emoção: 1 muito triste … 5 muito feliz. */
+  --e1: #4b5bd6;
+  --e2: #6f9be3;
+  --e3: #98a2b3;
+  --e4: #efb23a;
+  --e5: #ec8a1c;
+  --chat-bg: #e4ece3;
+  --chat-me: #d4f1c6;
+  --chat-bot: #ffffff;
+  --scrim: rgb(14 20 30 / 0.5);
+  /* Marca: o nó azul que se desfaz até o perfil dourado, respirando. */
+  --logo-linha: #2350c8;
+  --dourado: #e8b931;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #0e141e;
+    --surface: #172030;
+    --surface2: #1c2738;
+    --ink: #eef2f8;
+    --muted: #a9b3c4;
+    --line: #2b374b;
+    --primary: #86a6ff;
+    --primary-ink: #0e141e;
+    --primary-soft: #22345c;
+    --good: #5fd39a;
+    --good-soft: #163a2a;
+    --bad: #ff9a70;
+    --bad-soft: #43261b;
+    --maybe: #f2cf6b;
+    --maybe-soft: #3d3416;
+    --e1: #7e8bff;
+    --e2: #86b1f2;
+    --e3: #a3acbb;
+    --e4: #f4c25a;
+    --e5: #f59e3d;
+    --chat-bg: #111a22;
+    --chat-me: #1e4a37;
+    --chat-bot: #1e2a39;
+    --scrim: rgb(0 0 0 / 0.6);
+    --logo-linha: #ffffff;
+    --dourado: #f0c548;
+  }
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface2: var(--surface2);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-primary: var(--primary);
+  --color-primary-ink: var(--primary-ink);
+  --color-primary-soft: var(--primary-soft);
+  --color-good: var(--good);
+  --color-good-soft: var(--good-soft);
+  --color-bad: var(--bad);
+  --color-bad-soft: var(--bad-soft);
+  --color-maybe: var(--maybe);
+  --color-maybe-soft: var(--maybe-soft);
+  --color-e1: var(--e1);
+  --color-e2: var(--e2);
+  --color-e3: var(--e3);
+  --color-e4: var(--e4);
+  --color-e5: var(--e5);
+  --color-chat-bg: var(--chat-bg);
+  --color-chat-me: var(--chat-me);
+  --color-chat-bot: var(--chat-bot);
+  --color-scrim: var(--scrim);
+  --font-sans: var(--font-atkinson), system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  --radius-card: 18px;
+  --radius-ctl: 14px;
+}
+
+/*
+ * Escala da letra. Tudo usa rem, então o zoom do navegador aumenta o app
+ * inteiro. No desktop a base é menor porque a tela é vista de mais longe.
+ */
+html {
+  font-size: 18px;
+  -webkit-text-size-adjust: 100%;
+}
+@media (min-width: 1000px) {
+  html {
+    font-size: 16px;
+  }
+}
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  line-height: 1.45;
+}
+
+/*
+ * Contorno de foco padrão na camada base: assim o "outline-none" dos campos
+ * com borda própria vence, e não aparece um segundo retângulo por dentro.
+ */
+@layer base {
+  :focus-visible {
+    outline: 3px solid var(--primary);
+    outline-offset: 2px;
+  }
+}
+
+/*
+ * Campos de texto: o foco é a própria borda ficando azul, com um brilho
+ * suave em volta (sem uma segunda linha por fora). Nos campos com "R$" ou
+ * "%" ao lado, isso vale para a caixa inteira.
+ */
+.campo:focus-visible,
+.caixa-de-campo:focus-within {
+  outline: none;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--primary) 22%, transparent);
+}
+.caixa-de-campo :is(input, textarea, select):focus-visible {
+  outline: none;
+}
+
+button {
+  cursor: pointer;
+}
+
+/* Bolinhas do "digitando…" do chat. */
+@keyframes desafoga-digitando {
+  0%, 60%, 100% { opacity: 0.25; transform: translateY(0); }
+  30% { opacity: 1; transform: translateY(-3px); }
+}
+.digitando i {
+  animation: desafoga-digitando 1.2s infinite;
+}
+.digitando i:nth-child(2) { animation-delay: 0.15s; }
+.digitando i:nth-child(3) { animation-delay: 0.3s; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Anel de progresso das metas: enche ao guardar dinheiro. */
+.anel-arco {
+  animation: anel-encher 1s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.anel-ponta {
+  animation: anel-aparecer 0.3s ease-out 0.85s both;
+}
+@keyframes anel-encher {
+  from {
+    stroke-dashoffset: var(--cheio);
+  }
+  to {
+    stroke-dashoffset: var(--resto);
+  }
+}
+@keyframes anel-aparecer {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .anel-arco,
+  .anel-ponta {
+    animation: none;
+  }
+}
+
+/*
+ * Transições suaves. Cor e borda mudam devagar em tudo que é clicável;
+ * painéis entram com um leve deslize; menus surgem do ponto de onde abrem.
+ * Quem pede menos movimento no sistema fica sem animação (regra acima).
+ */
+a,
+button,
+input,
+select,
+textarea,
+summary {
+  transition:
+    background-color 0.18s ease,
+    border-color 0.18s ease,
+    color 0.18s ease,
+    box-shadow 0.18s ease,
+    opacity 0.18s ease,
+    transform 0.18s ease;
+}
+
+.entrar {
+  animation: entrar 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+/* Um leve escalonamento quando vários cartões entram juntos. */
+.entrar:nth-child(2) {
+  animation-delay: 40ms;
+}
+.entrar:nth-child(3) {
+  animation-delay: 80ms;
+}
+.entrar:nth-child(4) {
+  animation-delay: 120ms;
+}
+.entrar:nth-child(n + 5) {
+  animation-delay: 160ms;
+}
+@keyframes entrar {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+.surgir {
+  transform-origin: top right;
+  animation: surgir 0.18s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.surgir-de-baixo {
+  transform-origin: bottom left;
+  animation: surgir 0.18s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes surgir {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+.aparecer {
+  animation: aparecer 0.25s ease 0.08s both;
+}
+@keyframes aparecer {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Barras de rolagem finas e discretas, na cor do tema, em vez da barra cinza padrão. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--muted) 35%, transparent) transparent;
+}
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--muted) 35%, transparent) content-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(in srgb, var(--muted) 55%, transparent);
+}
+
+/* Janela de registro: surge no desktop, sobe no celular; a página por trás não rola. */
+.janela-de-registro[open] {
+  animation: surgir 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.janela-de-registro[open]::backdrop {
+  animation: aparecer 0.2s ease both;
+}
+@media (max-width: 999.98px) {
+  .janela-de-registro[open] {
+    animation-name: subir;
+  }
+}
+@keyframes subir {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+}
+html:has(.janela-de-registro[open]) {
+  overflow: hidden;
+}
+
+/* Dentro da janela, o formulário aparece sem a moldura de painel (a janela já é a moldura). */
+.janela section.entrar {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  animation: none;
+}
+.janela section.entrar > div:first-child h2 {
+  padding-right: 2.75rem;
+  font-size: 1.3rem;
+}
