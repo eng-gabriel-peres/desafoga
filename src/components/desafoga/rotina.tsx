@@ -142,7 +142,8 @@ export function GradeDeHumor({ checkins, rotina, agora }: { checkins: CheckIn[];
     d === hoje ? "Hoje" : new Date(`${d}T12:00:00`).toLocaleDateString("pt-BR", { weekday: "short" }).replace(".", "");
   return (
     <>
-      <div className="overflow-x-auto">
+      {/* `relative`: os textos só para leitor de tela (absolutos) rolam junto, sem alargar a página. */}
+      <div className="relative overflow-x-auto">
         <table className="w-full min-w-[340px] border-separate border-spacing-y-1 text-center text-[0.85rem]">
           <caption className="sr-only">Como estava em cada check-in dos últimos 7 dias</caption>
           <thead>

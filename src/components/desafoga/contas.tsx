@@ -461,11 +461,11 @@ export function ContasPorCategoria({ grupos }: { grupos: { categoria: CategoriaD
         {grupos.map(({ categoria, valor }) => {
           const Icone = ICONE_DA_CONTA[categoria];
           return (
-            <li key={categoria} className="grid grid-cols-[auto_8rem_minmax(0,1fr)_auto] items-center gap-2.5 text-[0.92rem]">
+            <li key={categoria} className="grid grid-cols-[auto_minmax(0,8rem)_minmax(0,1fr)_auto] items-center gap-2.5 text-[0.92rem]">
               <Icone aria-hidden="true" className="size-4.5 text-muted" />
               <span className="truncate">{NOME_DA_CATEGORIA_DA_CONTA[categoria]}</span>
               <Barra fracao={valor / maior} tom="primaria" />
-              <b className="text-right">{reais(valor)}</b>
+              <b className="text-right whitespace-nowrap">{reais(valor)}</b>
             </li>
           );
         })}

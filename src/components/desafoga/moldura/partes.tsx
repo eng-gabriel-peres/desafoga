@@ -1,8 +1,11 @@
 "use client";
 
-import { Simbolo } from "../marca";
+import { LayoutGrid, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useCallback, useId, useRef, useState } from "react";
+import { useFecharFora } from "@/hooks/use-fechar-fora";
+import { Simbolo } from "../marca";
 import { useAbrirRegistro } from "../registro";
 import { rotaDeOutroPaciente, type ItemDoMenu } from "./navegacao";
 import type { Persona } from "@/services";
@@ -18,24 +21,68 @@ export function Marca({ comNome = true }: { comNome?: boolean }) {
   );
 }
 
+/** Item da barra de baixo: ícone em cima, rótulo embaixo, sem quebrar nem invadir o vizinho. */
+const ITEM_DA_BARRA =
+  "group flex min-h-16 w-full min-w-0 flex-col items-center justify-end gap-0.5 rounded-[18px] pb-2.5 text-[0.78rem] whitespace-nowrap text-muted no-underline hover:text-ink max-[380px]:text-[0.68rem] max-[380px]:tracking-tight aria-[current=page]:font-bold aria-[current=page]:text-primary";
+
 /**
  * Barra de menu flutuante do celular. O item em destaque (a
- * Luana) fica num círculo que sobe acima da barra.
+ * Luana) fica num círculo que sobe acima da barra. Os itens marcados com
+ * `noMais` (o painel tem telas demais para caber) abrem pelo botão "Mais".
  */
 export function MenuInferior({ itens, caminho }: { itens: ItemDoMenu[]; caminho: string }) {
   const abrirRegistro = useAbrirRegistro();
+  const [maisAberto, setMaisAberto] = useState(false);
+  const barra = useRef<HTMLElement>(null);
+  const botaoMais = useRef<HTMLButtonElement>(null);
+  const idDoMais = useId();
+
+  const fecharMais = useCallback((devolverFoco: boolean) => {
+    setMaisAberto(false);
+    if (devolverFoco) botaoMais.current?.focus();
+  }, []);
+  useFecharFora(maisAberto, fecharMais, barra);
+
+  const doCelular = itens.filter((i) => !i.soDesktop);
+  const naBarra = doCelular.filter((i) => !i.noMais);
+  const noMais = doCelular.filter((i) => i.noMais);
+  /** A tela aberta está dentro do "Mais": o botão fica marcado no lugar dela. */
+  const atualNoMais = noMais.some((i) => i.ativo(caminho));
+
   return (
-    <nav
-      aria-label="Menu"
-      className="fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-20 mx-auto max-w-[540px] desk:hidden rounded-[22px] border border-line bg-surface shadow-[0_10px_30px_rgb(0_0_0/0.14)]"
-    >
-      <ul className="grid auto-cols-fr grid-flow-col px-1">
-        {itens
-          .filter((i) => !i.soDesktop)
-          .map(({ href, rotulo, Icone, ativo, destaque, abreRegistro }) => {
-            const atual = ativo(caminho);
-            const classe =
-              "group flex min-h-16 w-full flex-col items-center justify-end gap-0.5 rounded-[18px] pb-2.5 text-[0.78rem] text-muted no-underline hover:text-ink aria-[current=page]:font-bold aria-[current=page]:text-primary";
+    <>
+      {maisAberto && <div aria-hidden="true" className="aparecer-ja fixed inset-0 z-20 bg-scrim desk:hidden" />}
+      <nav
+        ref={barra}
+        aria-label="Menu"
+        className="fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-20 mx-auto max-w-[540px] desk:hidden rounded-[22px] border border-line bg-surface shadow-[0_10px_30px_rgb(0_0_0/0.14)]"
+      >
+        {maisAberto && (
+          <div
+            id={idDoMais}
+            className="surgir-de-baixo absolute inset-x-0 bottom-full mb-2.5 max-h-[calc(100dvh-11rem)] overflow-auto rounded-[22px] border border-line bg-surface p-2.5 shadow-[0_12px_32px_rgb(0_0_0/0.22)]"
+          >
+            <p className="px-2 pt-1 pb-2 text-[0.82rem] font-bold text-muted">Mais telas</p>
+            <ul className="grid grid-cols-2 gap-2">
+              {noMais.map(({ href, rotulo, Icone, ativo }) => (
+                <li key={href} className="min-w-0">
+                  <Link
+                    href={href}
+                    aria-current={ativo(caminho) ? "page" : undefined}
+                    onClick={() => setMaisAberto(false)}
+                    className="group/tela flex min-h-14 items-center gap-2.5 rounded-2xl bg-surface2 px-3 text-[0.92rem] font-bold text-ink no-underline hover:text-primary aria-[current=page]:bg-primary-soft aria-[current=page]:text-primary"
+                  >
+                    <Icone aria-hidden="true" className="size-5 shrink-0 text-muted group-aria-[current=page]/tela:text-primary" />
+                    <span className="min-w-0 truncate">{rotulo}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        <ul className="grid auto-cols-fr grid-flow-col px-1">
+          {naBarra.map(({ href, rotulo, Icone, ativo, destaque, abreRegistro }) => {
             const conteudo = (
               <>
                 {destaque ? (
@@ -52,21 +99,43 @@ export function MenuInferior({ itens, caminho }: { itens: ItemDoMenu[]; caminho:
               </>
             );
             return (
-              <li key={href}>
+              <li key={href} className="min-w-0">
                 {abreRegistro ? (
-                  <button type="button" onClick={() => abrirRegistro()} className={classe}>
+                  <button type="button" onClick={() => abrirRegistro()} className={ITEM_DA_BARRA}>
                     {conteudo}
                   </button>
                 ) : (
-                  <Link href={href} aria-current={atual ? "page" : undefined} className={classe}>
+                  <Link
+                    href={href}
+                    // Com o "Mais" aberto ou numa tela de dentro dele, é o "Mais" que fica marcado.
+                    aria-current={ativo(caminho) && !maisAberto ? "page" : undefined}
+                    onClick={() => setMaisAberto(false)}
+                    className={ITEM_DA_BARRA}
+                  >
                     {conteudo}
                   </Link>
                 )}
               </li>
             );
           })}
-      </ul>
-    </nav>
+          {noMais.length > 0 && (
+            <li className="min-w-0">
+              <button
+                ref={botaoMais}
+                type="button"
+                aria-expanded={maisAberto}
+                aria-controls={idDoMais}
+                onClick={() => setMaisAberto((a) => !a)}
+                className={`${ITEM_DA_BARRA} aria-expanded:font-bold aria-expanded:text-primary ${atualNoMais ? "font-bold text-primary" : ""}`}
+              >
+                {maisAberto ? <X aria-hidden="true" className="size-6" /> : <LayoutGrid aria-hidden="true" className="size-6" />}
+                Mais
+              </button>
+            </li>
+          )}
+        </ul>
+      </nav>
+    </>
   );
 }
 
