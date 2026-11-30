@@ -139,18 +139,19 @@ export function TelaComprasDoPaciente({ pessoaId }: { pessoaId: string }) {
             </table>
           </div>
           {/* Celular: cartões. */}
-          <ul className="grid gap-3 desk:hidden">
+          <ul className="grid grid-cols-[minmax(0,1fr)] gap-3 desk:hidden">
             {lista.map((c) => (
               <li key={c.id} className="rounded-[var(--radius-card)] border border-line bg-surface p-4">
-                <div className="flex items-start gap-3">
+                {/* Em tela estreita o valor desce para a linha de baixo, em vez de cobrir o nome. */}
+                <div className="flex flex-wrap items-start gap-x-3 gap-y-1">
                   {c.emocao !== null ? <Carinha emocao={c.emocao} /> : <span className="size-12" />}
-                  <div className="min-w-0 flex-1">
-                    <b className="block">{c.item}</b>
+                  <div className="min-w-[7.5rem] flex-1">
+                    <b className="block break-words">{c.item}</b>
                     <span className="text-[0.85rem] text-muted">
                       {quando(c)} · {c.categoria}
                     </span>
                   </div>
-                  <b>{reais(c.valor)}</b>
+                  <b className="ml-auto whitespace-nowrap">{reais(c.valor)}</b>
                 </div>
                 <p className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[0.9rem]">
                   {apelido} disse: {disse(c)}

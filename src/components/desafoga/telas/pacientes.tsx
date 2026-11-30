@@ -57,7 +57,7 @@ export function TelaPacientes() {
 
   return (
     <>
-      <TituloCelular titulo="Pacientes" subtitulo={`${linhas.length} pessoas acompanhadas, ${atencao} precisam de atenção`} />
+      <TituloCelular titulo="Pacientes" subtitulo={`${linhas.length === 1 ? "1 pessoa acompanhada" : `${linhas.length} pessoas acompanhadas`}, ${atencao === 1 ? "1 precisa" : `${atencao} precisam`} de atenção`} />
       <div className="mb-5 grid grid-cols-2 gap-3 desk:grid-cols-4 desk:gap-4">
         <Kpi rotulo="Pacientes acompanhados" valor={linhas.length} />
         <Kpi rotulo="Precisam de atenção" valor={atencao} detalhe="nota baixa ou muitas compras não necessárias" tom={atencao ? "ruim" : undefined} />
