@@ -21,10 +21,11 @@ describe("avaliação das compras pelo profissional", () => {
 
   it("últimos 14 dias, da mais nova para a mais antiga, com os filtros e as contagens", () => {
     const l = [compra(20, "sim", null), compra(3, "sim", "nao"), compra(1, "nao", null), compra(2, "sim", "sim")];
-    const todas = comprasParaAvaliar(l, HOJE, "todas");
-    expect(todas.lista.map((c) => c.id)).toEqual([l[2].id, l[3].id, l[1].id]);
-    expect(todas.contagem).toEqual({ todas: 3, pendentes: 1, diferentes: 1 });
-    expect(comprasParaAvaliar(l, HOJE, "pendentes").lista.map((c) => c.id)).toEqual([l[2].id]);
+    const pendentes = comprasParaAvaliar(l, HOJE, "pendentes");
+    expect(pendentes.lista.map((c) => c.id)).toEqual([l[2].id]);
+    expect(pendentes.contagem).toEqual({ pendentes: 1, avaliadas: 2, diferentes: 1 });
+    // Avaliada sai da fila de pendentes e fica guardada em "Avaliadas".
+    expect(comprasParaAvaliar(l, HOJE, "avaliadas").lista.map((c) => c.id)).toEqual([l[3].id, l[1].id]);
     expect(comprasParaAvaliar(l, HOJE, "diferentes").lista.map((c) => c.id)).toEqual([l[1].id]);
   });
 });

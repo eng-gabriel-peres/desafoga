@@ -1,10 +1,10 @@
 "use client";
 
-import { Check, X } from "lucide-react";
-import { useState } from "react";
+import { Check, Undo2, X } from "lucide-react";
+import { useEffect, useState } from "react";
 import { useAgora } from "@/hooks/use-agora";
 import { usePessoa } from "@/hooks/use-pessoa";
-import { chaveDoDia, comprasParaAvaliar, opinioesDiferentes, type Compra, type FiltroDaAvaliacao } from "@/lib/finance";
+import { chaveDoDia, comprasParaAvaliar, opinioesDiferentes, type Compra, type FiltroDaAvaliacao, type Necessidade } from "@/lib/finance";
 import { hora, nomeDoDia, reais } from "@/lib/formatar";
 import { NOME_DA_EMOCAO } from "@/lib/assistente/textos";
 import { servicos } from "@/services";
@@ -12,8 +12,21 @@ import { ICONE_DA_CATEGORIA } from "../categorias";
 import { Carregando, Chip, EtiquetaNecessidade, Sub, Vazio } from "../ui/blocos";
 import { Carinha } from "../ui/carinha";
 
+const TEMPO_PARA_DESFAZER = 7000;
+
 /** "Era necessária?" na opinião do profissional: tocar de novo desfaz. */
-function Avaliar({ pessoaId, compra, compacto }: { pessoaId: string; compra: Compra; compacto?: boolean }) {
+function Avaliar({
+  pessoaId,
+  compra,
+  compacto,
+  aoAvaliar,
+}: {
+  pessoaId: string;
+  compra: Compra;
+  compacto?: boolean;
+  /** Depois de guardar: a avaliação nova (null quando desfez). */
+  aoAvaliar: (compra: Compra, avaliacao: Necessidade | null) => void;
+}) {
   const [salvando, setSalvando] = useState(false);
   const opcoes = [
     ["sim", Check, "Necessária", "Sim", "aria-pressed:border-good aria-pressed:bg-good-soft aria-pressed:text-good"],
@@ -28,8 +41,14 @@ function Avaliar({ pessoaId, compra, compacto }: { pessoaId: string; compra: Com
           aria-pressed={compra.avaliacaoProfissional === v}
           disabled={salvando}
           onClick={async () => {
+            const nova = compra.avaliacaoProfissional === v ? null : v;
             setSalvando(true);
-            await servicos.compras.avaliar(pessoaId, compra.id, compra.avaliacaoProfissional === v ? null : v).finally(() => setSalvando(false));
+            try {
+              await servicos.compras.avaliar(pessoaId, compra.id, nova);
+              aoAvaliar(compra, nova);
+            } finally {
+              setSalvando(false);
+            }
           }}
           className={`inline-flex min-h-10 items-center gap-1 rounded-full border-2 border-line bg-surface px-3 text-[0.88rem] font-bold whitespace-nowrap ${cor} [&_svg]:size-4`}
         >
@@ -63,15 +82,36 @@ function Diferenca({ compra, apelido }: { compra: Compra; apelido: string }) {
 export function TelaComprasDoPaciente({ pessoaId }: { pessoaId: string }) {
   const dados = usePessoa(pessoaId);
   const agora = useAgora();
-  const [filtro, setFiltro] = useState<FiltroDaAvaliacao>("todas");
+  // Abre na fila de trabalho: só o que falta avaliar.
+  const [filtro, setFiltro] = useState<FiltroDaAvaliacao>("pendentes");
+  /** A compra que acabou de sair da fila, para dar tempo de desfazer um toque errado. */
+  const [ultima, setUltima] = useState<{ id: string; item: string; avaliacao: Necessidade } | null>(null);
+  useEffect(() => {
+    if (!ultima) return;
+    const t = setTimeout(() => setUltima(null), TEMPO_PARA_DESFAZER);
+    return () => clearTimeout(t);
+  }, [ultima]);
   if (!dados || !agora) return <Carregando />;
   const apelido = dados.persona.apelido;
   const { lista, contagem } = comprasParaAvaliar(dados.compras, agora, filtro);
   const filtros: [FiltroDaAvaliacao, string][] = [
-    ["todas", "Todas"],
     ["pendentes", "Para avaliar"],
+    ["avaliadas", "Avaliadas"],
     ["diferentes", "Opiniões diferentes"],
   ];
+  const trocarFiltro = (f: FiltroDaAvaliacao) => {
+    setFiltro(f);
+    setUltima(null);
+  };
+  // Só na fila a compra some ao ser avaliada; nas outras listas ela continua à vista.
+  const aoAvaliar = (c: Compra, avaliacao: Necessidade | null) =>
+    setUltima(filtro === "pendentes" && avaliacao ? { id: c.id, item: c.item, avaliacao } : null);
+  const desfazer = async () => {
+    if (!ultima) return;
+    const { id } = ultima;
+    setUltima(null);
+    await servicos.compras.avaliar(pessoaId, id, null);
+  };
   const quando = (c: Compra) => `${nomeDoDia(chaveDoDia(new Date(c.quando)), agora)}${c.via === "banco" ? "" : `, ${hora(c.quando)}`}`;
   // Na tabela: "Hoje", "Ontem" ou "seg., 16/11".
   const dia = (c: Compra) => {
@@ -85,16 +125,47 @@ export function TelaComprasDoPaciente({ pessoaId }: { pessoaId: string }) {
 
   return (
     <>
-      <Sub className="mb-3.5">Diga se, na sua opinião, cada compra dos últimos 14 dias era necessária. {apelido} vê só a própria resposta.</Sub>
+      <Sub className="mb-3.5">Diga se, na sua opinião, cada compra dos últimos 14 dias era necessária. A que você avalia sai desta lista e fica em Avaliadas. {apelido} vê só a própria resposta.</Sub>
       <div className="mb-4 flex flex-wrap gap-2">
         {filtros.map(([f, rotulo]) => (
-          <Chip key={f} marcado={filtro === f} onClick={() => setFiltro(f)}>
+          <Chip key={f} marcado={filtro === f} onClick={() => trocarFiltro(f)}>
             {rotulo} ({contagem[f]})
           </Chip>
         ))}
       </div>
+      <div aria-live="polite">
+        {ultima && (
+          <p className="surgir mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl border border-line bg-surface px-4 py-2.5 text-[0.92rem]">
+            <span className="min-w-0 flex-1">
+              <b className="break-words">{ultima.item}</b> foi para Avaliadas como {ultima.avaliacao === "sim" ? "necessária" : "não necessária"}.
+            </span>
+            <button type="button" onClick={desfazer} className="inline-flex min-h-10 items-center gap-1.5 font-bold text-primary hover:underline">
+              <Undo2 aria-hidden="true" className="size-4" />
+              Desfazer
+            </button>
+          </p>
+        )}
+      </div>
       {!lista.length ? (
-        <Vazio>Nada por aqui com esse filtro.</Vazio>
+        <Vazio>
+          {filtro === "pendentes" ? (
+            contagem.avaliadas ? (
+              <>
+                <b className="block text-ink">Tudo avaliado por aqui.</b>
+                As compras novas de {apelido} aparecem nesta lista.
+                <button type="button" onClick={() => trocarFiltro("avaliadas")} className="mt-2 block w-full min-h-10 font-bold text-primary hover:underline">
+                  Ver as {contagem.avaliadas} avaliadas
+                </button>
+              </>
+            ) : (
+              `${apelido} não registrou compras nos últimos 14 dias.`
+            )
+          ) : filtro === "avaliadas" ? (
+            "Você ainda não avaliou nenhuma compra dos últimos 14 dias."
+          ) : (
+            "Nenhuma opinião diferente até agora."
+          )}
+        </Vazio>
       ) : (
         <>
           {/* Desktop: tabela, como no protótipo. */}
@@ -128,7 +199,7 @@ export function TelaComprasDoPaciente({ pessoaId }: { pessoaId: string }) {
                       <td className="px-3.5 py-3">{carinha(c)}</td>
                       <td className="px-3.5 py-3">{disse(c)}</td>
                       <td className="px-3.5 py-3">
-                        <Avaliar pessoaId={pessoaId} compra={c} compacto />
+                        <Avaliar pessoaId={pessoaId} compra={c} compacto aoAvaliar={aoAvaliar} />
                         <Diferenca compra={c} apelido={apelido} />
                       </td>
                       <td className="px-3.5 py-3 text-[0.9rem] text-muted">{c.via === "whatsapp" ? "WhatsApp" : c.via === "banco" ? "Banco" : c.via === "fatura" ? "Fatura" : "App"}</td>
@@ -157,7 +228,7 @@ export function TelaComprasDoPaciente({ pessoaId }: { pessoaId: string }) {
                   {apelido} disse: {disse(c)}
                 </p>
                 <div className="mt-2.5">
-                  <Avaliar pessoaId={pessoaId} compra={c} />
+                  <Avaliar pessoaId={pessoaId} compra={c} aoAvaliar={aoAvaliar} />
                 </div>
                 <Diferenca compra={c} apelido={apelido} />
               </li>
