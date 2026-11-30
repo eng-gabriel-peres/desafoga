@@ -7,11 +7,23 @@ export function formatarReais(centavos: number): string {
 }
 
 /**
+ * Maior valor que faz sentido nas finanças de uma pessoa: R$ 100 milhões.
+ * Acima disso é erro de digitação ou teste ("99999…"), que viraria "R$ ∞".
+ */
+const VALOR_MAXIMO_EM_CENTAVOS = 100_000_000 * 100;
+
+/**
  * Lê o primeiro valor em reais de um texto e devolve em centavos.
  * Aceita "900", "R$ 1.200", "1.200,50", "350,5" e também "8 mil", "1,5 mil",
- * "2k" e "8 mil e 500". Devolve null se não houver número.
+ * "2k" e "8 mil e 500". Devolve null se não houver número ou se o valor
+ * passar de R$ 100 milhões.
  */
 export function lerValorEmReais(texto: string): number | null {
+  const valor = lerValorSemTeto(texto);
+  return valor !== null && valor > VALOR_MAXIMO_EM_CENTAVOS ? null : valor;
+}
+
+function lerValorSemTeto(texto: string): number | null {
   const m = texto.match(/(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d{1,2}))?/);
   if (!m) return null;
   const reais = Number(m[1].replace(/\./g, ""));
