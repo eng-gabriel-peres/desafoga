@@ -130,7 +130,7 @@ export function PassoVeredito({
                 Comprar agora
               </Botao>
               <Botao variante="secundario" onClick={metaPrimeiro}>
-                {s.metasAfetadas[0].nome} primeiro
+                {(s.metasAfetadas.find((m) => m.mesesAMais > 0) ?? s.metasAfetadas[0]).nome} primeiro
               </Botao>
             </div>
           </div>
