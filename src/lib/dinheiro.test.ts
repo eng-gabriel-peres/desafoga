@@ -22,4 +22,17 @@ describe("dinheiro", () => {
     expect(lerValorEmReais("R$ 8.000,00")).toBe(800000);
     expect(lerValorEmReais("650 de milhas")).toBe(65000);
   });
+
+  it("recusa valores absurdos em vez de anotar R$ ∞", () => {
+    expect(lerValorEmReais("9".repeat(40))).toBeNull();
+    expect(lerValorEmReais(`aluguel ${"9".repeat(400)}`)).toBeNull();
+    expect(lerValorEmReais("200 mil mil")).toBe(20000000);
+    expect(lerValorEmReais("100.000.001")).toBeNull();
+    expect(lerValorEmReais("999999 mil")).toBeNull();
+  });
+
+  it("aceita valores altos, mas reais (imóvel, dívida grande)", () => {
+    expect(lerValorEmReais("R$ 1.500.000")).toBe(150000000);
+    expect(lerValorEmReais("100.000.000")).toBe(10000000000);
+  });
 });

@@ -1,0 +1,40 @@
+import type { Metadata, Viewport } from "next";
+import { Atkinson_Hyperlegible, Nunito } from "next/font/google";
+import "./desafoga.css";
+
+const atkinson = Atkinson_Hyperlegible({
+  variable: "--font-atkinson",
+  subsets: ["latin"],
+  weight: ["400", "700"],
+});
+
+/** Só para o nome "desafoga" na marca: arredondada, como no manual. */
+const nunito = Nunito({
+  variable: "--font-marca",
+  subsets: ["latin"],
+  weight: ["800"],
+});
+
+export const metadata: Metadata = {
+  title: "Desafoga",
+  description:
+    "Finanças pessoais para quem compra por impulso: a emoção em cada compra, o raio-x das dívidas e um profissional acompanhando.",
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
+    { media: "(prefers-color-scheme: dark)", color: "#172030" },
+  ],
+};
+
+export default function DesafogaLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="pt-BR" className={`${atkinson.variable} ${nunito.variable}`}>
+      <body className="min-h-dvh antialiased">{children}</body>
+    </html>
+  );
+}
