@@ -30,6 +30,7 @@ export function recursoDoEndereco(href: string): Recurso | null {
   if (/\/conteudos(\/|$)/.test(href)) return "conteudos";
   if (/\/eventos(\/|$)|^\/convite\//.test(href)) return "eventos";
   if (/\/conquistas(\/|$)/.test(href)) return "conquistas";
+  if (/\/posso-comprar(\/|$)/.test(href)) return "posso-comprar";
   return null;
 }
 

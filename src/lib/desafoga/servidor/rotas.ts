@@ -1113,6 +1113,7 @@ const RECURSO_DA_ACAO: [string, RecursoDoApp][] = [
   ["eventos.", "eventos"],
   ["conteudos.", "conteudos"],
   ["conquistas.", "conquistas"],
+  ["comprasPensadas.", "posso-comprar"],
 ];
 
 export async function executar(nome: NomeDaAcao, args: unknown, contexto: Contexto): Promise<unknown> {

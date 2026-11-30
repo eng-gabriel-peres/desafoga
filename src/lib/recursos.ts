@@ -9,11 +9,11 @@
  * - vazia: tudo ligado;
  * - "eventos,conteudos": desliga só esses.
  */
-export const RECURSOS = ["conteudos", "eventos", "conquistas"] as const;
+export const RECURSOS = ["conteudos", "eventos", "conquistas", "posso-comprar"] as const;
 export type Recurso = (typeof RECURSOS)[number];
 
 /** Escondidos na apresentação do hackathon. */
-export const RECURSOS_DESLIGADOS_PADRAO: Recurso[] = ["conteudos", "eventos", "conquistas"];
+export const RECURSOS_DESLIGADOS_PADRAO: Recurso[] = ["conteudos", "eventos", "conquistas", "posso-comprar"];
 
 export function desligadosDe(variavel: string | undefined): Set<Recurso> {
   if (variavel === undefined) return new Set(RECURSOS_DESLIGADOS_PADRAO);
@@ -40,6 +40,7 @@ const TELAS_DO_RECURSO: Record<Recurso, { source: string; destination: string }[
     { source: "/app/conquistas/:resto*", destination: "/app/hoje" },
     { source: "/painel/:id/conquistas/:resto*", destination: "/painel/:id" },
   ],
+  "posso-comprar": [{ source: "/app/posso-comprar/:resto*", destination: "/app/hoje" }],
 };
 
 /**

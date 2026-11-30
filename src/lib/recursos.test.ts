@@ -4,7 +4,7 @@ import { desligadosDe, redirecionamentos, RECURSOS_DESLIGADOS_PADRAO } from "./r
 describe("recursos ligados e desligados", () => {
   it("sem a variável, valem os desligados da apresentação", () => {
     expect(desligadosDe(undefined)).toEqual(new Set(RECURSOS_DESLIGADOS_PADRAO));
-    expect(RECURSOS_DESLIGADOS_PADRAO).toEqual(["conteudos", "eventos", "conquistas"]);
+    expect(RECURSOS_DESLIGADOS_PADRAO).toEqual(["conteudos", "eventos", "conquistas", "posso-comprar"]);
   });
 
   it("vazia liga tudo; com nomes, desliga só esses (ignora espaços e nomes desconhecidos)", () => {
@@ -31,5 +31,9 @@ describe("recursos ligados e desligados", () => {
       destination: "/painel/:id",
       permanent: false,
     });
+  });
+
+  it("o Posso comprar? desligado volta para a Hoje", () => {
+    expect(redirecionamentos(new Set(["posso-comprar"]))).toEqual([{ source: "/app/posso-comprar/:resto*", destination: "/app/hoje", permanent: false }]);
   });
 });
