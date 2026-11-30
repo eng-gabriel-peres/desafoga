@@ -1,11 +1,12 @@
 "use client";
 
-import { Check, ChevronLeft, CircleHelp, X } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, CircleHelp, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useLayoutEffect, useMemo, useState } from "react";
 import { useAgora } from "@/hooks/use-agora";
 import { useConsulta } from "@/hooks/use-consulta";
 import { lerValorEmReais } from "@/lib/dinheiro";
+import { recursoLigado } from "@/lib/recursos";
 import {
   chaveDoDia,
   comEmocao,
@@ -63,6 +64,7 @@ export function TelaRegistrar() {
  */
 export function FluxoDeRegistro({ fechar, previa }: { fechar: () => void; previa?: PreviaDoRegistro }) {
   const pessoaId = useMinhaPessoaId();
+  const router = useRouter();
   // A prévia não muda enquanto a janela está aberta (cada abertura remonta o fluxo).
   const inicial = useMemo<Rascunho>(
     () =>
@@ -181,6 +183,26 @@ export function FluxoDeRegistro({ fechar, previa }: { fechar: () => void; previa
           }}
           noValidate
         >
+          {/* Quem ainda vai comprar vai para o simulador; o registro continua sendo o caminho principal. */}
+          {!previa && recursoLigado("posso-comprar") && (
+            <button
+              type="button"
+              onClick={() => {
+                fechar();
+                router.push("/app/posso-comprar");
+              }}
+              className="mb-4 flex w-full items-center gap-3 rounded-[var(--radius-card)] border-2 border-line bg-surface px-4 py-3 text-left hover:border-primary"
+            >
+              <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full bg-primary-soft text-primary [&_svg]:size-5">
+                <CircleHelp />
+              </span>
+              <span className="min-w-0 flex-1">
+                <b className="block">Ainda vai comprar?</b>
+                <span className="text-[0.92rem] text-muted">Veja se cabe no seu mês antes</span>
+              </span>
+              <ChevronRight aria-hidden="true" className="size-5 shrink-0 text-muted" />
+            </button>
+          )}
           <h1 className="mb-1.5 text-[1.6rem] leading-tight font-bold">{valorFixo ? "Compra do banco" : "O que você comprou?"}</h1>
           {valorFixo && <p className="text-muted">Confira o nome e o tipo. Dá para trocar os dois.</p>}
           {previa?.tipo === "pensada" && <p className="text-muted">Veio do Posso comprar?. Confira o valor e como pagou.</p>}

@@ -3,6 +3,7 @@ import type { CompraPensada } from "@/lib/finance";
 import {
   PASSO,
   categoriaDoTipo,
+  pensadaParaRever,
   iconeDoTipo,
   mesCurto,
   metaDoCaminho,
@@ -168,5 +169,19 @@ describe("voltar depois do veredito", () => {
     expect(passoAnterior(PASSO.decisao, false, true)).toBe(PASSO.veredito);
     expect(passoAnterior(PASSO.fim, true)).toBe(PASSO.decisao);
     expect(passoAnterior(PASSO.veredito, true)).toBe(PASSO.renda);
+  });
+});
+
+describe("cartão da Hoje", () => {
+  const pensada = (id: string, decisao: CompraPensada["decisao"], lembrarEm: string | null): CompraPensada => ({
+    id, item: "Celular", tipo: "celular", valor: 200000, parcelas: 1, taxaMensal: 0, necessidade: null, veredito: "cabe",
+    decisao, metaId: null, compraId: null, lembrarEm, criadaEm: "2026-11-27T12:00:00.000Z", decididaEm: null,
+  });
+  it("mostra a compra de 'decidir amanhã' a partir do dia marcado", () => {
+    const lista = [pensada("a", "amanha", "2026-12-02"), pensada("b", "desistir", null), pensada("c", "amanha", "2026-11-30")];
+    expect(pensadaParaRever(lista, "2026-11-29")).toBeNull();
+    expect(pensadaParaRever(lista, "2026-11-30")?.id).toBe("c");
+    expect(pensadaParaRever(lista, "2026-12-03")?.id).toBe("a");
+    expect(pensadaParaRever([pensada("d", "comprar", "2026-11-30")], "2026-12-01")).toBeNull();
   });
 });

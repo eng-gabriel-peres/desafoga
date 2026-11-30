@@ -30,6 +30,7 @@ import { recursoLigado } from "@/lib/recursos";
 import { ListaDoOrcamento } from "../orcamento";
 import { ProximasContas } from "../contas";
 import { ResumoDoDinheiro } from "../dinheiro";
+import { CartaoPossoComprar } from "../posso-comprar/cartao-da-hoje";
 import { gastosAvulsosDoBanco } from "../banco/avulsos";
 import { ComprasParaRevisar } from "../banco/compras-para-revisar";
 import { CartaoDeCheckIns } from "../rotina";
@@ -57,6 +58,7 @@ export function TelaHoje() {
       <ResumoDoDinheiro d={dinheiro} agora={agora} comLink compacto />
     </Painel>
   );
+  const possoComprar = <CartaoPossoComprar pessoaId={pessoaId} agora={agora} />;
   const doMes = orcamentoDoMes(orcamentos, compras, agora, gastosAvulsosDoBanco(banco));
   const paraRevisar = <ComprasParaRevisar pessoaId={pessoaId} banco={banco} agora={agora} />;
   const deHoje = comprasDoDia(compras, chaveDoDia(agora)).reverse();
@@ -145,6 +147,7 @@ export function TelaHoje() {
             {registrar}
             {checkIns}
             {seuDinheiro}
+            {possoComprar}
             {proximasContas}
             {painelOrcamento}
             {atalhoMetas}
@@ -164,6 +167,7 @@ export function TelaHoje() {
           </Painel>
           <div className="hidden desk:block">{checkIns}</div>
           <div className="hidden desk:block">{seuDinheiro}</div>
+          <div className="hidden desk:block">{possoComprar}</div>
           <div className="hidden desk:block">{proximasContas}</div>
           <div className="hidden desk:block">{painelOrcamento}</div>
           <div className="hidden desk:block">{atalhoMetas}</div>

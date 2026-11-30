@@ -189,3 +189,9 @@ export function mesCurto(anoMes: string): string {
   const [ano, mes] = anoMes.split("-");
   return `${MESES_CURTOS[Number(mes) - 1]}/${ano.slice(2)}`;
 }
+
+/** "Decidir amanhã" que já chegou o dia (a mais recente): o cartão da Hoje vira "Ainda quer?". `hoje` é "YYYY-MM-DD". */
+export function pensadaParaRever(pensadas: CompraPensada[], hoje: string): CompraPensada | null {
+  const prontas = pensadas.filter((p) => p.decisao === "amanha" && p.lembrarEm !== null && p.lembrarEm <= hoje);
+  return prontas.sort((a, b) => (b.lembrarEm ?? "").localeCompare(a.lembrarEm ?? ""))[0] ?? null;
+}
