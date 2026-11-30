@@ -5,6 +5,7 @@
  */
 import {
   chaveDoDia,
+  chaveDoMes,
   compararExtra,
   comprasDoDia,
   compromissosDoMes,
@@ -40,6 +41,18 @@ function numerosDasContas(ctx: ContextoAssistente): string {
   ]
     .filter(Boolean)
     .join("\n");
+}
+
+/** Compras do mês corrente: quantas, quanto e por categoria (da maior para a menor). */
+function comprasDoMes(ctx: ContextoAssistente): string {
+  const mes = chaveDoMes(ctx.agora);
+  const doMes = ctx.compras.filter((c) => chaveDoMes(new Date(c.quando)) === mes);
+  if (!doMes.length) return "Compras neste mês (desde o dia 1): nenhuma.";
+  const porCategoria = new Map<string, number>();
+  for (const c of doMes) porCategoria.set(c.categoria, (porCategoria.get(c.categoria) ?? 0) + c.valor);
+  const categorias = [...porCategoria].sort((a, b) => b[1] - a[1]).map(([nome, valor]) => `${nome} ${reais(valor)}`);
+  const total = doMes.reduce((s, c) => s + c.valor, 0);
+  return `Compras neste mês (desde o dia 1): ${doMes.length}, somando ${reais(total)}. Por categoria: ${categorias.join("; ")}.`;
 }
 
 /** Para quem não vê as contas: no lugar dos números, só o aviso. */
@@ -130,6 +143,7 @@ ${publicas.map((a) => `- ${autor(a.autorId)?.nome ?? "Profissional"} (${autor(a.
 
 COMO A PESSOA ESTÁ HOJE
 - Compras hoje: ${hoje.length}${nota !== null ? `, nota do dia ${umaCasa(nota)} de 5 (${rotuloDaNota(nota)})` : ""}.
+- ${comprasDoMes(ctx)}
 
 NÚMEROS DO SISTEMA (calculados por código; use exatamente)
 ${semContas ? SEM_CONTAS : numerosDasDividas(ctx)}

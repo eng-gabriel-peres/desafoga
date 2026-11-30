@@ -200,6 +200,23 @@ describe("conversa da Luana", () => {
 describe("contexto da assistente", () => {
   const texto = montarContexto(ctx);
 
+  it("leva as compras do mês, calculadas por código (a Luana responde quanto gastou)", () => {
+    const compra = (id: string, categoria: "Mercado" | "Lazer", valor: number, quando: Date) => ({
+      id, item: id, categoria, valor, emocao: 3 as const, necessidade: null, quando: quando.toISOString(), via: "app" as const, avaliacaoProfissional: null,
+    });
+    const texto = montarContexto({
+      ...ctx,
+      compras: [
+        compra("feira", "Mercado", 5000, new Date(2026, 10, 2, 10)),
+        compra("cinema", "Lazer", 3000, new Date(2026, 10, 15, 20)),
+        compra("feira-2", "Mercado", 1500, new Date(2026, 10, 16, 9)),
+        compra("outubro", "Lazer", 99900, new Date(2026, 9, 30, 12)),
+      ],
+    });
+    expect(texto).toContain("Compras neste mês (desde o dia 1): 3, somando R$ 95,00. Por categoria: Mercado R$ 65,00; Lazer R$ 30,00.");
+    expect(montarContexto({ ...ctx, compras: [] })).toContain("Compras neste mês (desde o dia 1): nenhuma.");
+  });
+
   it("junta memória, tom e números do sistema", () => {
     expect(texto).toContain("Tom: Acolhedor");
     expect(texto).toContain("Compra quando está triste");
