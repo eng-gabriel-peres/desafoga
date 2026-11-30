@@ -32,6 +32,8 @@ interface Opcoes {
   whatsapp?: ((numero: string, texto: string) => Promise<void>) | null;
   /** Atualiza uma conexão de banco; null não atualiza. Padrão: a Pluggy, se configurada. */
   sincronizarBanco?: ((conexaoId: string) => Promise<unknown>) | null;
+  /** Endereço do site, para o link do lembrete do "decidir amanhã". */
+  origem?: string | null;
 }
 
 /**
@@ -50,7 +52,7 @@ export async function checkInJaPerguntado(pessoaId: string, periodo: Periodo, ag
   return (await registros().ler(chaveDoEnvio(chaveDoCheckIn(pessoaId, hojeEmBrasilia(agora), periodo)))) !== null;
 }
 
-export async function rodarAgendador({ agora = new Date(), pessoas, whatsapp, sincronizarBanco }: Opcoes = {}): Promise<ResultadoDoAgendador> {
+export async function rodarAgendador({ agora = new Date(), pessoas, whatsapp, sincronizarBanco, origem = null }: Opcoes = {}): Promise<ResultadoDoAgendador> {
   const enviar = whatsapp === undefined ? (whatsappConfigurado() ? enviarPeloWhatsapp : null) : whatsapp;
   const atualizarBanco =
     sincronizarBanco === undefined ? (pluggyConfigurado() ? (id: string) => sincronizar(id, { agora, pedirAtualizacao: true }) : null) : sincronizarBanco;
@@ -69,7 +71,7 @@ export async function rodarAgendador({ agora = new Date(), pessoas, whatsapp, si
 
   for (const p of lista) {
     try {
-      const [rotina, checkins, contas, pagamentos, metas, config, compras, dividas, plano] = await Promise.all([
+      const [rotina, checkins, contas, pagamentos, metas, config, compras, dividas, plano, pensadas] = await Promise.all([
         repo.rotina(p.id),
         repo.checkins(p.id, 1, agora),
         repo.contasFixas(p.id),
@@ -79,10 +81,11 @@ export async function rodarAgendador({ agora = new Date(), pessoas, whatsapp, si
         repo.comprasDesde(p.id, new Date(agora.getTime() - 8 * 86_400_000)),
         repo.dividas(p.id),
         repo.plano(p.id),
+        recursoLigado("posso-comprar") ? repo.comprasPensadas(p.id) : Promise.resolve([]),
       ]);
       await repo.conferirConquistas(p.id, agora);
       const envios = [
-        ...enviosDoMomento({ pessoaId: p.id, apelido: p.apelido, rotina, checkins, contas, pagamentos, metas, config, compras, dividas, plano }, agora),
+        ...enviosDoMomento({ pessoaId: p.id, apelido: p.apelido, rotina, checkins, contas, pagamentos, metas, config, compras, dividas, plano, pensadas, origem }, agora),
         ...(recursoLigado("eventos") ? enviosDosEventos(p.id, await repo.eventosDe({ pessoaId: p.id }, agora), agora) : []),
       ];
       for (const [i, e] of envios.entries()) {

@@ -306,3 +306,9 @@ export function avisoDeConsentimento(banco: string, dias: number): string {
 export function avisoDeSeguro(nome: string): string {
   return `${nome} tem seguro contratado junto. Vale perguntar ao banco se ele é obrigatório: muitas vezes dá para cancelar e baixar a parcela.`;
 }
+
+/** "Decidir amanhã" no Posso comprar?: a Luana pergunta no dia seguinte, sem cobrar. `link` leva à tela recalculada. */
+export function lembreteDaCompraPensada(apelido: string, c: { item: string; valor: number }, link: string | null): string {
+  const texto = `Oi, ${apelido}. Ontem você pensou em comprar ${c.item} de ${reais(c.valor)}. Ainda quer? Se quiser, a gente vê de novo com os números de hoje.`;
+  return link ? `${texto}\n${link}` : texto;
+}
