@@ -2,6 +2,7 @@
 
 import { Check, MessageCircle, Unlink, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useConsulta } from "@/hooks/use-consulta";
 import { normalizarTelefone, telefoneLegivel } from "@/lib/desafoga/telefone";
 import { servicos } from "@/services";
@@ -64,7 +65,6 @@ function DialogoWhatsapp({ pessoaId, atual, fechar }: { pessoaId: string; atual:
   const [erro, setErro] = useState("");
   const [enviando, setEnviando] = useState(false);
   const caixa = useRef<HTMLDivElement>(null);
-
   useEffect(() => {
     const esc = (e: KeyboardEvent) => e.key === "Escape" && fechar();
     document.addEventListener("keydown", esc);
@@ -125,7 +125,16 @@ function DialogoWhatsapp({ pessoaId, atual, fechar }: { pessoaId: string; atual:
     fechar();
   }
 
-  return (
+  /*
+    Só chega aqui depois do clique no botão, ou seja, sempre no navegador:
+    `document.body` existe. No servidor este componente nem é montado.
+
+    A janela vai para o fim do <body>, e não onde o botão está. Dentro da
+    página ela fica presa a qualquer ancestral com transform, filter ou
+    contain, que passa a ser o bloco de referência do `position: fixed` e
+    recorta a janela — foi o que aconteceu no cartão do Perfil.
+  */
+  return createPortal(
     <div className="fixed inset-0 z-50 grid place-items-center bg-scrim p-4" onPointerDown={(e) => e.target === e.currentTarget && fechar()}>
       <div
         ref={caixa}
@@ -271,6 +280,7 @@ function DialogoWhatsapp({ pessoaId, atual, fechar }: { pessoaId: string; atual:
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

@@ -217,8 +217,15 @@ summary {
     transform 0.18s ease;
 }
 
+/*
+  `backwards`, e não `both`: com `both` o elemento guarda para sempre o
+  transform da animação (mesmo sendo a identidade), e um elemento com transform
+  vira o bloco de referência de qualquer `position: fixed` dentro dele. Era o
+  que recortava a janela de conectar o WhatsApp dentro do cartão do Perfil.
+  Como estes quadros só têm o passo `from`, segurar o fim não muda nada na tela.
+*/
 .entrar {
-  animation: entrar 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation: entrar 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
 }
 /* Um leve escalonamento quando vários cartões entram juntos. */
 .entrar:nth-child(2) {
@@ -242,11 +249,11 @@ summary {
 
 .surgir {
   transform-origin: top right;
-  animation: surgir 0.18s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation: surgir 0.18s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
 }
 .surgir-de-baixo {
   transform-origin: bottom left;
-  animation: surgir 0.18s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation: surgir 0.18s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
 }
 @keyframes surgir {
   from {
@@ -287,7 +294,7 @@ summary {
 
 /* Janela de registro: surge no desktop, sobe no celular; a página por trás não rola. */
 .janela-de-registro[open] {
-  animation: surgir 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation: surgir 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
 }
 .janela-de-registro[open]::backdrop {
   animation: aparecer 0.2s ease both;
