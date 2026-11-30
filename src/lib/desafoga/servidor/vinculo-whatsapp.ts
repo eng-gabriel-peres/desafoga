@@ -114,7 +114,17 @@ async function reservar(tipo: keyof typeof LIMITES, quem: Quem, telefone: string
 /** Anota que o número escreveu para a Luana: a partir daí podemos mandar o código para ele. */
 export async function registrarContato(numero: string, agora = Date.now()): Promise<void> {
   const telefone = normalizarTelefone(numero);
-  if (telefone) await registros().gravar(`contato:${telefone}`, agora);
+  if (!telefone) return;
+  await registros().gravar(`contato:${telefone}`, agora);
+  // Celulares antigos aparecem no WhatsApp sem o nono dígito ("557191506044").
+  // Guardamos o endereço exato: enviar para a versão com o 9 falha na Twilio.
+  const endereco = numero.replace(/\D/g, "");
+  if (/^55\d{10,11}$/.test(endereco)) await registros().gravar(`whatsapp:${telefone}`, endereco);
+}
+
+/** Para onde mandar mensagens a um número: o endereço que o WhatsApp usou com a Luana, ou o próprio número. */
+export async function enderecoNoWhatsapp(telefone: string): Promise<string> {
+  return ((await registros().ler(`whatsapp:${telefone}`)) as string | null) ?? telefone;
 }
 
 export interface PedidoDeCodigo {

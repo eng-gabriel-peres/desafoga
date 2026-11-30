@@ -6,6 +6,7 @@ import {
   desconectar,
   desistirDoPedido,
   donoDoTelefone,
+  enderecoNoWhatsapp,
   pedirCodigo,
   registrarContato,
   telefonesEmMemoria,
@@ -100,6 +101,15 @@ describe("conectar o WhatsApp com código", () => {
     await expect(pedirCodigo(de("pessoa-l"), "11900009999")).rejects.toThrow("oi");
     await registrarContato("5511900009999");
     expect(await pedirCodigo(de("pessoa-l"), "11900009999")).not.toBeNull();
+  });
+
+  it("manda para o endereço que o WhatsApp usa, mesmo sem o nono dígito (celular antigo)", async () => {
+    // O WhatsApp entrega "557191506044"; guardamos "5571991506044". A Twilio só aceita o primeiro.
+    await registrarContato("557191506044");
+    expect(await pedirCodigo(de("pessoa-n"), "(71) 99150-6044")).not.toBeNull();
+    expect(await enderecoNoWhatsapp("5571991506044")).toBe("557191506044");
+    // Quem nunca escreveu: usamos o número como foi guardado.
+    expect(await enderecoNoWhatsapp("5511977776666")).toBe("5511977776666");
   });
 
   it("limita códigos por quem pede sem deixar outra pessoa travar o número", async () => {
