@@ -106,6 +106,8 @@ export interface RespostaRapida {
   rotulo: string;
   /** Mostra a carinha desta emoção no botão. */
   emocao?: Emocao;
+  /** Link interno: no app vira um link; no WhatsApp, "• rótulo: <endereço>". */
+  href?: string;
 }
 
 export interface Mensagem {

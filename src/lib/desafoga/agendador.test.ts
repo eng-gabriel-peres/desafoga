@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AVISOS_PADRAO, type CheckIn, type Compra, type ContaFixa, type Divida, type Meta, type Pagamento, type Rotina } from "@/lib/finance";
+import { AVISOS_PADRAO, type CheckIn, type Compra, type CompraPensada, type ContaFixa, type Divida, type Meta, type Pagamento, type Rotina } from "@/lib/finance";
 import { autorizadoNoAgendador, enviosDoMomento, enviosDosEventos, type DadosDoAgendador } from "./agendador";
 
 /** 18/11/2026 em Brasília, na hora pedida. */
@@ -210,5 +210,36 @@ describe("eventos", () => {
     expect(enviosDosEventos("p", [hoje(null)], em("18:10"))[0]).toMatchObject({ chave: "encontro:ev:p:hora", texto: expect.stringMatching(/Daqui a pouco: 7 dias sem delivery, às 19:00\.\n📍 Sala 2/) });
     expect(enviosDosEventos("p", [hoje(null)], em("17:30"))).toEqual([]);
     expect(enviosDosEventos("p", [encontro("nao")], em("10:00"))).toEqual([]);
+  });
+});
+
+describe("compra pensada para decidir amanhã", () => {
+  const pensada = (extra: Partial<CompraPensada> = {}): CompraPensada => ({
+    id: "cp1", item: "Celular", tipo: "celular", valor: 250000, parcelas: 10, taxaMensal: 0.03, necessidade: "quero", veredito: "esperaria",
+    decisao: "amanha", metaId: null, compraId: null, lembrarEm: "2026-11-18", criadaEm: "2026-11-17T20:00:00.000Z", decididaEm: "2026-11-17T20:05:00.000Z", ...extra,
+  });
+  const com = (p: CompraPensada[], origem: string | null = "https://desafoga.app") => dados({ pensadas: p, origem });
+
+  it("sai uma vez no dia marcado, das 10h às 21h", () => {
+    expect(tipos(em("10:05"), com([pensada()]))).toContain("pensada:p:cp1");
+    expect(tipos(em("09:55"), com([pensada()]))).not.toContain("pensada:p:cp1");
+    expect(tipos(em("21:05"), com([pensada()]))).not.toContain("pensada:p:cp1");
+    // No dia seguinte não insiste.
+    expect(tipos(new Date("2026-11-19T10:05:00-03:00"), com([pensada()]))).not.toContain("pensada:p:cp1");
+  });
+
+  it("só para quem deixou para amanhã", () => {
+    expect(tipos(em("10:05"), com([pensada({ decisao: "desistir" })]))).toEqual([]);
+    expect(tipos(em("10:05"), com([pensada({ decisao: null, lembrarEm: null })]))).toEqual([]);
+  });
+
+  it("o texto traz o item, o valor, a pergunta e o link para rever", () => {
+    const envio = enviosDoMomento(com([pensada()]), em("10:05")).find((e) => e.tipo === "pensada");
+    expect(envio?.texto).toContain("Celular");
+    expect(envio?.texto).toContain("R$ 2.500,00");
+    expect(envio?.texto).toContain("Ainda quer?");
+    expect(envio?.texto).toContain("https://desafoga.app/app/posso-comprar?pensada=cp1");
+    const semLink = enviosDoMomento(com([pensada()], null), em("10:05")).find((e) => e.tipo === "pensada");
+    expect(semLink?.texto).not.toContain("http");
   });
 });

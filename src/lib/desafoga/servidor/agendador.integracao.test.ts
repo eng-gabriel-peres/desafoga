@@ -159,4 +159,19 @@ describe.runIf(url)("agendador", () => {
     expect(r.enviados).toBe(0);
     expect(await mensagens(p)).toHaveLength(0);
   });
+
+  it("decidir amanhã: no dia marcado a Luana pergunta se ainda quer, com o link, uma vez só", async () => {
+    const p = await pessoa("REAL");
+    const { pensarCompra, decidirCompra } = await import("./repositorio");
+    // Decidiu ontem (17/11) à noite: lembrarEm vira 18/11.
+    const ontem = new Date("2026-11-17T20:00:00-03:00");
+    const c = await pensarCompra(p, { item: "Celular", tipo: "celular", valor: 250000, parcelas: 10, taxaMensal: 0.03, necessidade: "quero", veredito: "esperaria" }, ontem);
+    await decidirCompra(p, c.id, { decisao: "amanha" }, ontem);
+    const dez = new Date("2026-11-18T10:05:00-03:00");
+    await rodarAgendador({ agora: dez, pessoas: [p], whatsapp: async () => {}, origem: "https://desafoga.app" });
+    const textos = (await mensagens(p)).map((m) => m.texto);
+    expect(textos.filter((t) => t.includes("Ainda quer?"))).toEqual([expect.stringContaining(`https://desafoga.app/app/posso-comprar?pensada=${c.id}`)]);
+    await rodarAgendador({ agora: new Date(dez.getTime() + 15 * 60_000), pessoas: [p], whatsapp: async () => {}, origem: "https://desafoga.app" });
+    expect((await mensagens(p)).filter((m) => m.texto.includes("Ainda quer?"))).toHaveLength(1);
+  });
 });

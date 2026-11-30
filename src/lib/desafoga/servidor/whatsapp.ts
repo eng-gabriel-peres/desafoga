@@ -37,16 +37,16 @@ export async function atenderNoWhatsapp(m: MensagemRecebida, origem: string, avi
   }
 
   if (m.tipo === "text" && m.texto) {
-    return (await responderTexto(pessoaId, "whatsapp", m.texto)).map(paraWhatsapp);
+    return (await responderTexto(pessoaId, "whatsapp", m.texto)).map((r) => paraWhatsapp(r, origem));
   }
   if (m.tipo === "audio" && m.baixar) {
     const { bytes, mime } = await m.baixar();
-    return (await receberAudioNoChat(pessoaId, "whatsapp", { bytes, mime })).respostas.map(paraWhatsapp);
+    return (await receberAudioNoChat(pessoaId, "whatsapp", { bytes, mime })).respostas.map((r) => paraWhatsapp(r, origem));
   }
   if ((m.tipo === "image" || m.tipo === "document") && m.baixar) {
     await avisarLeitura();
     const { bytes, mime } = await m.baixar();
-    return (await receberArquivoNoChat(pessoaId, "whatsapp", { bytes, mime, nome: "arquivo" })).map(paraWhatsapp);
+    return (await receberArquivoNoChat(pessoaId, "whatsapp", { bytes, mime, nome: "arquivo" })).map((r) => paraWhatsapp(r, origem));
   }
   return ["Entendo texto, áudio, foto ou PDF. Me conte o que comprou, mande a fatura ou um áudio."];
 }

@@ -8,6 +8,7 @@
  * ela lê gastos escritos do jeito da pessoa e conversa usando a memória dos
  * profissionais e os números do sistema. Sem IA, as regras respondem tudo.
  */
+import { recursoLigado } from "@/lib/recursos";
 import { lerValorEmReais } from "@/lib/dinheiro";
 import { montarContexto } from "@/lib/assistente/contexto";
 import {
@@ -117,6 +118,8 @@ export async function conversar(
     intencao.tipo === "sofrimento" ||
     estado.etapa !== "livre" ||
     ["plano", "extra", "juros", "resumo", "guardar", "metas", "pagar"].includes(intencao.tipo) ||
+    // Com o Posso comprar? ligado, a regra responde (a IA não pode ler como compra feita); desligado, a IA conversa como antes.
+    (intencao.tipo === "posso-comprar" && recursoLigado("posso-comprar")) ||
     !ia;
 
   if (porRegra) {
@@ -145,8 +148,10 @@ export async function conversar(
 }
 
 /** Respostas rápidas viram opções numeradas no WhatsApp, que não tem botões. */
-export function paraWhatsapp(m: Pick<Mensagem, "texto" | "respostasRapidas">): string {
+export function paraWhatsapp(m: Pick<Mensagem, "texto" | "respostasRapidas">, origem?: string): string {
   if (!m.respostasRapidas?.length) return m.texto;
-  const opcoes = m.respostasRapidas.map((r) => (r.emocao ? `${r.emocao} - ${r.rotulo}` : `• ${r.rotulo}`));
+  const opcoes = m.respostasRapidas.map((r) =>
+    r.emocao ? `${r.emocao} - ${r.rotulo}` : r.href && origem ? `• ${r.rotulo}: ${origem}${r.href}` : `• ${r.rotulo}`,
+  );
   return `${m.texto}\n\n${opcoes.join("\n")}`;
 }

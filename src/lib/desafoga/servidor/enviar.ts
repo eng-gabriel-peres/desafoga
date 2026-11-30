@@ -4,6 +4,7 @@
  */
 import { enviarTexto as enviarPelaTwilio } from "@/lib/twilio/enviar";
 import { enviarTexto as enviarPelaMeta } from "@/lib/whatsapp/enviar";
+import { enderecoNoWhatsapp } from "./vinculo-whatsapp";
 
 export class WhatsappIndisponivel extends Error {}
 
@@ -13,10 +14,11 @@ export function whatsappConfigurado(): "twilio" | "meta" | null {
   return null;
 }
 
-/** `telefone` só com dígitos, com 55. */
+/** `telefone` só com dígitos, com 55. Sai para o endereço que o WhatsApp usou com a Luana (ver enderecoNoWhatsapp). */
 export async function enviarPeloWhatsapp(telefone: string, texto: string): Promise<void> {
   const canal = whatsappConfigurado();
   if (!canal) throw new WhatsappIndisponivel("O WhatsApp da Luana não está configurado neste ambiente.");
-  if (canal === "twilio") await enviarPelaTwilio(telefone, texto);
-  else await enviarPelaMeta(telefone, texto);
+  const para = await enderecoNoWhatsapp(telefone);
+  if (canal === "twilio") await enviarPelaTwilio(para, texto);
+  else await enviarPelaMeta(para, texto);
 }

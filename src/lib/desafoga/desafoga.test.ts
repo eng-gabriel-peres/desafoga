@@ -72,7 +72,7 @@ function anaEmMemoria() {
         } else if (e.tipo === "guardar-na-meta") {
           metas.find((m) => m.id === e.metaId)?.depositos.push({ id: `v${Date.now()}`, valor: e.valor, descricao: e.descricao, quando: agora.toISOString(), via: canal });
         }
-        else avisos.unshift({ id: `aviso-${avisos.length}`, pessoaId: "ana", tipo: e.aviso.tipo, texto: e.aviso.texto, quando: agora.toISOString() });
+        else if (e.tipo === "avisar-responsavel") avisos.unshift({ id: `aviso-${avisos.length}`, pessoaId: "ana", tipo: e.aviso.tipo, texto: e.aviso.texto, quando: agora.toISOString() });
       }
       estados[canal] = resultado.estado;
       const novas = resultado.respostas.map((r, i): Mensagem => ({ id: `m${i}`, de: "assistente", texto: r.texto, quando: agora.toISOString(), respostasRapidas: r.respostasRapidas }));
@@ -125,6 +125,19 @@ describe("conversa da Luana com IA", () => {
     expect(ia.sistemas[0]).toContain("Compra quando está triste");
     expect(ia.sistemas[0]).toContain("NÚMEROS DO SISTEMA");
     expect(ia.sistemas[0]).not.toContain("conflito no trabalho");
+  });
+
+  it("I-1: com o Posso comprar? desligado, quem pensa em comprar conversa com a IA (como antes)", async () => {
+    const antes = process.env.NEXT_PUBLIC_RECURSOS_DESLIGADOS;
+    process.env.NEXT_PUBLIC_RECURSOS_DESLIGADOS = "posso-comprar";
+    try {
+      const ana = anaEmMemoria();
+      const ia = iaFalsa(leitura({ intencao: "outro" }), "Que carinho com a sua mãe.");
+      const [r] = await conversar(ana.dados, "ana", "app", "to pensando em comprar um presente pra minha mãe, o que acha?", { ia, agora: AGORA });
+      expect(r.texto).toBe("Que carinho com a sua mãe.");
+    } finally {
+      process.env.NEXT_PUBLIC_RECURSOS_DESLIGADOS = antes;
+    }
   });
 
   it("simulação e sofrimento não passam pela IA", async () => {
@@ -193,5 +206,13 @@ describe("fatura lida pela IA", () => {
     expect(f.lancamentos[0].compraId).toBe("ana-c4");
     expect(f.lancamentos[1].compraId).toBeNull();
     expect(respostaDaFatura(f, "whatsapp")).toContain("*R$ 196,56*");
+  });
+});
+
+describe("link nas respostas rápidas do WhatsApp", () => {
+  it("com href e origem, imprime o endereço completo", () => {
+    expect(paraWhatsapp({ texto: "Eu esperaria.", respostasRapidas: [{ rotulo: "Ver os caminhos", href: "/app/posso-comprar?pensada=p1" }, { rotulo: "Desisti" }] }, "https://desafoga.app")).toBe(
+      "Eu esperaria.\n\n• Ver os caminhos: https://desafoga.app/app/posso-comprar?pensada=p1\n• Desisti",
+    );
   });
 });

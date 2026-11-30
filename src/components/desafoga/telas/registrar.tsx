@@ -1,11 +1,12 @@
 "use client";
 
-import { Check, ChevronLeft, CircleHelp, X } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, CircleHelp, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useLayoutEffect, useMemo, useState } from "react";
 import { useAgora } from "@/hooks/use-agora";
 import { useConsulta } from "@/hooks/use-consulta";
 import { lerValorEmReais } from "@/lib/dinheiro";
+import { recursoLigado } from "@/lib/recursos";
 import {
   chaveDoDia,
   comEmocao,
@@ -29,6 +30,7 @@ import { Botao } from "../ui/botao";
 import { Carinha, COR_DA_EMOCAO } from "../ui/carinha";
 import type { PreviaDoRegistro } from "../registro";
 import { ComoPagou, guardarPagamento, SEM_PAGAMENTO, type Pagamento } from "../como-pagou";
+import { textoDoValor as textoDoValorNoCampo } from "../posso-comprar/compra";
 
 interface Rascunho {
   item: string;
@@ -62,8 +64,25 @@ export function TelaRegistrar() {
  */
 export function FluxoDeRegistro({ fechar, previa }: { fechar: () => void; previa?: PreviaDoRegistro }) {
   const pessoaId = useMinhaPessoaId();
+  const router = useRouter();
   // A prévia não muda enquanto a janela está aberta (cada abertura remonta o fluxo).
-  const inicial = useMemo<Rascunho>(() => (previa ? { item: previa.item, valorTexto: "", categoria: previa.categoria, emocao: null, naoLembra: false, pagamento: SEM_PAGAMENTO } : VAZIO), [previa]);
+  const inicial = useMemo<Rascunho>(
+    () =>
+      previa
+        ? {
+            item: previa.item,
+            // A compra pensada vem com o valor no campo (dá para corrigir o preço que achou na loja).
+            valorTexto: previa.tipo === "pensada" ? textoDoValorNoCampo(previa.valor) : "",
+            categoria: previa.categoria,
+            emocao: null,
+            naoLembra: false,
+            pagamento: SEM_PAGAMENTO,
+          }
+        : VAZIO,
+    [previa],
+  );
+  /** Do banco ou para completar: o valor é fixo. Pensada: o registro é o normal, só preenchido. */
+  const valorFixo = previa?.tipo === "banco" || previa?.tipo === "completar";
   // Completar uma compra do banco começa direto em "como você estava".
   const primeiroPasso = previa?.tipo === "completar" ? 2 : 1;
   const [passo, setPasso] = useState<1 | 2 | 3 | 4>(primeiroPasso);
@@ -83,7 +102,7 @@ export function FluxoDeRegistro({ fechar, previa }: { fechar: () => void; previa
 
   const mudar = (m: Partial<Rascunho>) => setRascunho((r) => ({ ...r, ...m }));
 
-  const valorDoRascunho = () => (previa ? previa.valor : lerValorEmReais(rascunho.valorTexto));
+  const valorDoRascunho = () => (valorFixo && previa ? previa.valor : lerValorEmReais(rascunho.valorTexto));
 
   function continuar() {
     const valor = valorDoRascunho();
@@ -106,7 +125,7 @@ export function FluxoDeRegistro({ fechar, previa }: { fechar: () => void; previa
         await servicos.banco.completarEmocao(pessoaId, previa.compraId, rascunho.emocao, necessidade);
       } else {
         const { meio, cartaoId, parcelas } = rascunho.pagamento;
-        await servicos.compras.registrar(pessoaId, {
+        const registrada = await servicos.compras.registrar(pessoaId, {
           item,
           valor,
           categoria: rascunho.categoria,
@@ -118,6 +137,10 @@ export function FluxoDeRegistro({ fechar, previa }: { fechar: () => void; previa
           parcelas: meio === "cartao" && parcelas > 1 ? parcelas : null,
         });
         guardarPagamento(pessoaId, rascunho.pagamento);
+        // Liga a compra à compra pensada: ela para de contar sozinha nas próximas simulações.
+        if (previa?.tipo === "pensada") {
+          await servicos.comprasPensadas.decidir(pessoaId, previa.pensadaId, { decisao: "comprar", compraId: registrada.id }).catch(() => undefined);
+        }
       }
     } catch (e) {
       setSalvando(false);
@@ -160,8 +183,29 @@ export function FluxoDeRegistro({ fechar, previa }: { fechar: () => void; previa
           }}
           noValidate
         >
-          <h1 className="mb-1.5 text-[1.6rem] leading-tight font-bold">{previa ? "Compra do banco" : "O que você comprou?"}</h1>
-          {previa && <p className="text-muted">Confira o nome e o tipo. Dá para trocar os dois.</p>}
+          {/* Quem ainda vai comprar vai para o simulador; o registro continua sendo o caminho principal. */}
+          {!previa && recursoLigado("posso-comprar") && (
+            <button
+              type="button"
+              onClick={() => {
+                fechar();
+                router.push("/app/posso-comprar");
+              }}
+              className="mb-4 flex w-full items-center gap-3 rounded-[var(--radius-card)] border-2 border-line bg-surface px-4 py-3 text-left hover:border-primary"
+            >
+              <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full bg-primary-soft text-primary [&_svg]:size-5">
+                <CircleHelp />
+              </span>
+              <span className="min-w-0 flex-1">
+                <b className="block">Ainda vai comprar?</b>
+                <span className="text-[0.92rem] text-muted">Veja se cabe no seu mês antes</span>
+              </span>
+              <ChevronRight aria-hidden="true" className="size-5 shrink-0 text-muted" />
+            </button>
+          )}
+          <h1 className="mb-1.5 text-[1.6rem] leading-tight font-bold">{valorFixo ? "Compra do banco" : "O que você comprou?"}</h1>
+          {valorFixo && <p className="text-muted">Confira o nome e o tipo. Dá para trocar os dois.</p>}
+          {previa?.tipo === "pensada" && <p className="text-muted">Veio do Posso comprar?. Confira o valor e como pagou.</p>}
           <label className="mt-4 block">
             <span className="mb-1.5 block font-bold">Nome da compra</span>
             <input
@@ -230,7 +274,7 @@ export function FluxoDeRegistro({ fechar, previa }: { fechar: () => void; previa
               })}
             </div>
           </fieldset>
-          {!previa && <ComoPagou pessoaId={pessoaId} valor={lerValorEmReais(rascunho.valorTexto)} pagamento={rascunho.pagamento} mudar={(p) => mudar({ pagamento: p })} />}
+          {!valorFixo && <ComoPagou pessoaId={pessoaId} valor={lerValorEmReais(rascunho.valorTexto)} pagamento={rascunho.pagamento} mudar={(p) => mudar({ pagamento: p })} />}
           {erro && (
             <p role="alert" className="mt-3 font-bold text-bad">
               {erro}

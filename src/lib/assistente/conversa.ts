@@ -6,6 +6,7 @@
  * responsável). Quem chama aplica os efeitos. Todo número vem de `lib/finance`.
  */
 import { lerValorEmReais } from "@/lib/dinheiro";
+import { recursoLigado } from "@/lib/recursos";
 import {
   compararExtra,
   compromissosDoMes,
@@ -22,7 +23,15 @@ import {
   situacaoDoOrcamento,
   somaDosMinimos,
   somaDosValores,
+  simularCompra,
+  tipoPeloItem,
   totaisDoMes,
+  TAXA_QUANDO_NAO_SABE,
+  TAMANHO_DO_ITEM,
+  VALOR_MAXIMO,
+  VALOR_MINIMO,
+  type DadosDaSimulacao,
+  type NovaCompraPensada,
   NOME_DA_CATEGORIA_DA_CONTA,
   type Categoria,
   type ContaFixa,
@@ -87,6 +96,8 @@ export interface ContextoAssistente {
   cartoes?: { id: string; nome: string }[];
   /** Tem cartão cadastrado ou saldo informado: a Luana pergunta como pagou. */
   acompanhaODinheiro?: boolean;
+  /** O que o "Posso comprar?" lê da pessoa; sem isso a Luana leva para a tela em vez de dar o veredito. */
+  simulacao?: DadosDaSimulacao;
 }
 
 /** Compra que a pessoa contou e ainda falta classificar. */
@@ -104,7 +115,11 @@ export type EstadoConversa =
   | { etapa: "necessidade"; compras: CompraContada[]; emocao: Emocao | null }
   | { etapa: "pagamento"; compras: CompraContada[]; emocao: Emocao | null; necessidade: Necessidade }
   /** A pessoa guardou dinheiro e tem mais de uma meta ativa: falta saber qual. */
-  | { etapa: "meta"; valor: number; descricao: string };
+  | { etapa: "meta"; valor: number; descricao: string }
+  /** "Posso comprar?": falta o valor, falta o parcelamento, ou a pessoa está decidindo. */
+  | { etapa: "posso-comprar-valor"; item: string; parcelas: number | null }
+  | { etapa: "posso-comprar-parcelas"; item: string; valor: number }
+  | { etapa: "posso-comprar-decisao"; pensadaId: string; item: string; valor: number; parcelas: number };
 
 export const ESTADO_INICIAL: EstadoConversa = { etapa: "livre" };
 
@@ -114,7 +129,10 @@ export type Efeito =
   /** Dinheiro guardado na meta: um registro só, que já conta. */
   | { tipo: "guardar-na-meta"; metaId: string; valor: number; descricao: string }
   /** Conta fixa ou parcela marcada como paga neste mês (valor null: o valor da conta). */
-  | { tipo: "pagar"; alvo: "conta" | "divida"; id: string; valor: number | null };
+  | { tipo: "pagar"; alvo: "conta" | "divida"; id: string; valor: number | null }
+  /** Compra pensada na conversa (o id já vai no link "Ver os caminhos"). */
+  | { tipo: "pensar-compra"; id: string; compra: NovaCompraPensada }
+  | { tipo: "decidir-compra"; id: string; decisao: "amanha" | "desistir" };
 
 export interface Resposta {
   texto: string;
@@ -439,8 +457,108 @@ export function iniciarRegistro(compras: CompraContada[]): Resultado {
   return so({ etapa: "emocao", compras }, { texto, respostasRapidas: RAPIDAS_EMOCAO });
 }
 
+// ---------- Posso comprar? ----------
+
+const TITULO_CURTO = { cabe: "Cabe no seu mês", "atrasa-metas": "Cabe, mas atrasa suas metas", "nao-compraria": "Eu não compraria agora", esperaria: "Eu esperaria" } as const;
+const porcento = (taxa: number) => `${(taxa * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`;
+
+/**
+ * Resposta curta a "À vista ou parcelado?": "à vista" -> 1; "12x", "em 10 vezes", "10" -> n;
+ * "parcelado" sem número -> 0 (pergunta quantas). Qualquer outra coisa -> null ("almoço 12" é outra conversa).
+ */
+function lerParcelas(texto: string): number | null {
+  const t = normalizar(texto).replace(/[.!]/g, "").trim();
+  if (/^(a vista|avista)$/.test(t)) return 1;
+  const n = /^(em\s+)?(\d{1,2})\s*(x|vezes)?$/.exec(t);
+  if (n && Number(n[2]) >= 1 && Number(n[2]) <= 24) return Number(n[2]);
+  if (/^(e )?parcelad[oa]$/.test(t)) return 0;
+  return null;
+}
+
+/** Mensagem que é outra coisa (registrar, pagar, guardar…), não o valor que a Luana perguntou. */
+const OUTRO_ASSUNTO = /^(eu )?(ja )?(comprei|gastei|paguei|guardei|juntei|economizei|separei)\b/;
+
+/** O que veio na mensagem: pergunta o que falta ou dá o veredito. */
+function possoComprar(ctx: ContextoAssistente, item: string, valor: number | null, parcelas: number | null, parcelaInformada = false): Resultado {
+  const nome = item || "Compra";
+  if (valor === null) return so({ etapa: "posso-comprar-valor", item: nome, parcelas }, { texto: `Vamos ver se cabe. Quanto custa${item ? ` ${item.toLowerCase()}` : ""}?` });
+  if (parcelas === null) {
+    return so({ etapa: "posso-comprar-parcelas", item: nome, valor }, { texto: "À vista ou parcelado?", respostasRapidas: [{ rotulo: "À vista" }, { rotulo: "Parcelado" }] });
+  }
+  // Quem disse a parcela ("12x de 650") já paga isso: não soma juros por cima.
+  return vereditoNaConversa(ctx, nome, valor, Math.min(24, Math.max(1, parcelas)), parcelas > 1 && !parcelaInformada ? TAXA_QUANDO_NAO_SABE : 0);
+}
+
+function vereditoNaConversa(ctx: ContextoAssistente, nomeDito: string, valor: number, parcelas: number, taxaMensal: number): Resultado {
+  // Os mesmos limites da tela e da rota: fora deles, nada é guardado.
+  if (valor < VALOR_MINIMO || valor > VALOR_MAXIMO) {
+    return so(ESTADO_INICIAL, { texto: "O simulador vai de R$ 1 a R$ 1 milhão. Me conta o valor de uma compra nessa faixa que eu vejo se cabe." });
+  }
+  const item = nomeDito.slice(0, TAMANHO_DO_ITEM).trim();
+  const tipo = tipoPeloItem(item) ?? "outra";
+  // Sem renda não há veredito: a tela pergunta e já vem preenchida.
+  if (!ctx.simulacao?.renda) {
+    const q = new URLSearchParams({ item, valor: String(valor / 100), parcelas: String(parcelas) });
+    return so(ESTADO_INICIAL, {
+      texto: "Para ver se cabe, preciso saber quanto entra por mês. Abra o simulador: ele pergunta e já vem com essa compra.",
+      respostasRapidas: [{ rotulo: "Ver os caminhos", href: `/app/posso-comprar?${q}` }],
+    });
+  }
+  const compra = { item, tipo, valor, parcelas, taxaMensal, jurosInformados: taxaMensal > 0 ? ("nao-sei" as const) : ("nao" as const), necessidade: null };
+  const s = simularCompra(compra, ctx.simulacao, ctx.agora);
+  const id = crypto.randomUUID();
+  const atrasa = s.metasAfetadas.find((m) => m.mesesAMais > 0);
+  const frase = [
+    `${TITULO_CURTO[s.veredito]}: `,
+    parcelas > 1 ? `${parcelas}x de ${reais(s.parcela)}` : `à vista`,
+    s.sobraComParcela !== null ? (s.sobraComParcela >= 0 ? `, sobram ${reais(s.sobraComParcela)} no mês mais apertado` : `, faltam ${reais(-s.sobraComParcela)} no mês mais apertado`) : "",
+    atrasa ? ` e a meta ${atrasa.nome} atrasa ${atrasa.mesesAMais} ${atrasa.mesesAMais === 1 ? "mês" : "meses"}` : "",
+    s.veredito === "esperaria" && s.dividaCara ? `. Você ainda paga ${porcento(s.dividaCara.taxaMensal)} ao mês em ${s.dividaCara.nome}` : "",
+    ".",
+    taxaMensal > 0 ? ` Sem saber os juros, contei 3% ao mês; se for sem juros, me fala.` : "",
+  ].join("");
+  return {
+    estado: { etapa: "posso-comprar-decisao", pensadaId: id, item, valor, parcelas },
+    respostas: [{ texto: frase, respostasRapidas: [{ rotulo: "Ver os caminhos", href: `/app/posso-comprar?pensada=${id}` }, { rotulo: "Decidir amanhã" }, { rotulo: "Desisti" }] }],
+    efeitos: [{ tipo: "pensar-compra", id, compra: { item, tipo, valor, parcelas, taxaMensal, necessidade: null, veredito: s.veredito } }],
+  };
+}
+
+/** Continua o "Posso comprar?" (valor, parcelas ou a decisão). Outra mensagem na decisão volta à conversa normal. */
+function continuarPossoComprar(estado: Extract<EstadoConversa, { etapa: `posso-comprar-${string}` }>, texto: string, ctx: ContextoAssistente): Resultado {
+  // Sem o que foi perguntado (ou com outro assunto), a conversa segue normal: a pessoa nunca fica presa aqui.
+  if (estado.etapa === "posso-comprar-valor") {
+    const valor = OUTRO_ASSUNTO.test(normalizar(texto)) ? null : lerValorEmReais(texto);
+    if (!valor) return responder(ESTADO_INICIAL, texto, ctx);
+    return possoComprar(ctx, estado.item, valor, estado.parcelas);
+  }
+  if (estado.etapa === "posso-comprar-parcelas") {
+    const n = lerParcelas(texto);
+    if (n === null) return responder(ESTADO_INICIAL, texto, ctx);
+    if (n === 0) return so(estado, { texto: "Em quantas vezes? Por exemplo: 10x" });
+    return possoComprar(ctx, estado.item, estado.valor, n);
+  }
+  const t = normalizar(texto);
+  if (/amanha/.test(t)) {
+    return {
+      estado: ESTADO_INICIAL,
+      respostas: [{ texto: `Combinado. Amanhã eu te pergunto se ainda quer ${estado.item.toLowerCase()}.` }],
+      efeitos: [{ tipo: "decidir-compra", id: estado.pensadaId, decisao: "amanha" }],
+    };
+  }
+  if (/desist|nao vou comprar|deixa pra la/.test(t)) {
+    return {
+      estado: ESTADO_INICIAL,
+      respostas: [{ texto: `Você deixou de gastar ${reais(estado.valor)}. Boa, ${ctx.pessoa.apelido}.` }],
+      efeitos: [{ tipo: "decidir-compra", id: estado.pensadaId, decisao: "desistir" }],
+    };
+  }
+  if (/sem juros/.test(t) && estado.parcelas > 1) return vereditoNaConversa(ctx, estado.item, estado.valor, estado.parcelas, 0);
+  return responder(ESTADO_INICIAL, texto, ctx);
+}
+
 /** Continua o registro de uma compra começado numa mensagem anterior. */
-function continuarCompra(estado: Exclude<EstadoConversa, { etapa: "livre" }>, texto: string, ctx: ContextoAssistente): Resultado {
+function continuarCompra(estado: Exclude<EstadoConversa, { etapa: "livre" | `posso-comprar-${string}` }>, texto: string, ctx: ContextoAssistente): Resultado {
   if (estado.etapa === "meta") {
     const ativas = metasAtivas(ctx);
     const meta = ativas.length > 1 ? acharMeta(ativas, texto) : (ativas[0] ?? null);
@@ -478,7 +596,8 @@ function continuarCompra(estado: Exclude<EstadoConversa, { etapa: "livre" }>, te
 export function responder(estado: EstadoConversa, texto: string, ctx: ContextoAssistente): Resultado {
   const intencao = entender(texto, ctx.metas.map((m) => m.nome));
   if (intencao.tipo === "sofrimento") return respostaSofrimento(ctx);
-  if (estado.etapa !== "livre") return continuarCompra(estado, texto, ctx);
+  if (estado.etapa.startsWith("posso-comprar-")) return continuarPossoComprar(estado as Extract<EstadoConversa, { etapa: `posso-comprar-${string}` }>, texto, ctx);
+  if (estado.etapa !== "livre") return continuarCompra(estado as Exclude<EstadoConversa, { etapa: "livre" | `posso-comprar-${string}` }>, texto, ctx);
 
   switch (intencao.tipo) {
     case "plano":
@@ -502,6 +621,10 @@ export function responder(estado: EstadoConversa, texto: string, ctx: ContextoAs
       return iniciarRegistro([{ item: intencao.item, valor: intencao.valor }]);
     case "vontade-de-comprar":
       return so(estado, { texto: respostaVontade(ctx) });
+    case "posso-comprar":
+      // Desligado, quem pensa em comprar recebe o acolhimento de sempre (e nada é registrado).
+      if (!recursoLigado("posso-comprar")) return so(estado, { texto: respostaVontade(ctx) });
+      return possoComprar(ctx, intencao.item, intencao.valor, intencao.parcelas, intencao.parcelaInformada);
     default:
       return so(estado, { texto: respostaLivre(ctx, texto) });
   }

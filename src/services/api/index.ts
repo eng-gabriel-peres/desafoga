@@ -139,6 +139,12 @@ export const servicosDaApi: Servicos = {
     incentivar: (id, metaId) => chamar("metas.incentivar", [id, metaId], true),
     lembrar: (id, metaId) => chamar("metas.lembrar", [id, metaId], true),
   },
+  comprasPensadas: {
+    listar: (id) => chamar("comprasPensadas.listar", [id]),
+    dados: (id) => chamar("comprasPensadas.dados", [id]),
+    pensar: (id, c) => chamar("comprasPensadas.pensar", [id, c], true),
+    decidir: (id, compraId, d) => chamar("comprasPensadas.decidir", [id, compraId, d], true),
+  },
   rotina: {
     obter: (id) => chamar("rotina.obter", [id]),
     salvar: (id, m) => chamar("rotina.salvar", [id, m], true),

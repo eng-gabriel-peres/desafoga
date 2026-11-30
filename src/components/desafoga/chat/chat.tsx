@@ -57,17 +57,28 @@ function Bolha({ mensagem }: { mensagem: Mensagem }) {
 function BotoesRapidos({ respostas, escolher }: { respostas: RespostaRapida[]; escolher: (texto: string) => void }) {
   return (
     <li className="flex max-w-[96%] flex-wrap gap-1.5 self-start" aria-label="Respostas rápidas">
-      {respostas.map((r) => (
-        <button
-          key={r.rotulo}
-          type="button"
-          onClick={() => escolher(r.rotulo)}
-          className="inline-flex min-h-11 items-center gap-1.5 rounded-full border-2 border-primary bg-surface px-3.5 font-bold text-primary hover:bg-primary-soft"
-        >
-          {r.emocao && <Carinha emocao={r.emocao} tamanho="xs" rotulo={false} />}
-          {r.rotulo}
-        </button>
-      ))}
+      {respostas.map((r) =>
+        r.href ? (
+          // Link interno (ex.: "Ver os caminhos" abre o Posso comprar? já no veredito).
+          <Link
+            key={r.rotulo}
+            href={r.href}
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-full border-2 border-primary bg-primary px-3.5 font-bold text-primary-ink no-underline hover:brightness-110"
+          >
+            {r.rotulo}
+          </Link>
+        ) : (
+          <button
+            key={r.rotulo}
+            type="button"
+            onClick={() => escolher(r.rotulo)}
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-full border-2 border-primary bg-surface px-3.5 font-bold text-primary hover:bg-primary-soft"
+          >
+            {r.emocao && <Carinha emocao={r.emocao} tamanho="xs" rotulo={false} />}
+            {r.rotulo}
+          </button>
+        ),
+      )}
     </li>
   );
 }

@@ -4,7 +4,7 @@
  * quem envia (e garante que cada chave sai uma vez só) é o servidor.
  */
 import { timingSafeEqual } from "node:crypto";
-import { dataCurtaDaChave, lembreteDeConta, lembreteDeParcela, regraEmTexto, mensagemDeLembrete, mensagemDoLembreteDiario, perguntaDoCheckIn, reais, umaCasa } from "@/lib/assistente/textos";
+import { dataCurtaDaChave, lembreteDaCompraPensada, lembreteDeConta, lembreteDeParcela, regraEmTexto, mensagemDeLembrete, mensagemDoLembreteDiario, perguntaDoCheckIn, reais, umaCasa } from "@/lib/assistente/textos";
 import type { SalaDoEvento } from "@/lib/desafoga/servidor/repositorio-eventos";
 import {
   compromissosDoMes,
@@ -13,6 +13,7 @@ import {
   situacaoDaMeta,
   type CheckIn,
   type Compra,
+  type CompraPensada,
   type ConfigDosAvisos,
   type ContaFixa,
   type Divida,
@@ -36,12 +37,16 @@ export interface DadosDoAgendador {
   compras: Compra[];
   dividas: Divida[];
   plano: { valorMensal: number; estrategia: Estrategia };
+  /** Compras pensadas (o "decidir amanhã" vira lembrete). Vazio com o Posso comprar? desligado. */
+  pensadas?: CompraPensada[];
+  /** Endereço do site, para o link do lembrete; sem ele, a mensagem vai sem link. */
+  origem?: string | null;
 }
 
 export interface Envio {
   /** Única por envio: o servidor manda cada chave uma vez só. */
   chave: string;
-  tipo: "checkin" | "conta" | "meta" | "diario" | "semana" | "parcela" | "evento";
+  tipo: "checkin" | "conta" | "meta" | "diario" | "semana" | "parcela" | "evento" | "pensada";
   texto: string;
   /** Aviso para quem acompanha (no sino do painel), junto com a mensagem. */
   paraQuemAcompanha?: string;
@@ -156,9 +161,22 @@ function parcelas(d: DadosDoAgendador, b: Date): Envio[] {
     .map((c) => ({ chave: `parcela:${d.pessoaId}:${c.id}:${mes}`, tipo: "parcela" as const, texto: lembreteDeParcela(c.nome, c.valor) }));
 }
 
+/** "Decidir amanhã": uma vez, no dia `lembrarEm`, das 10h às 21h. Se a pessoa não abrir, não insiste. */
+function pensadas(d: DadosDoAgendador, b: Date): Envio[] {
+  if (b.getUTCHours() < HORA_DA_META || b.getUTCHours() >= ULTIMA_HORA) return [];
+  const dia = chaveDoDia(b);
+  return (d.pensadas ?? [])
+    .filter((c) => c.decisao === "amanha" && c.lembrarEm === dia)
+    .map((c) => ({
+      chave: `pensada:${d.pessoaId}:${c.id}`,
+      tipo: "pensada" as const,
+      texto: lembreteDaCompraPensada(d.apelido, c, d.origem ? `${d.origem}/app/posso-comprar?pensada=${c.id}` : null),
+    }));
+}
+
 export function enviosDoMomento(d: DadosDoAgendador, agora: Date): Envio[] {
   const b = emBrasilia(agora);
-  return [...checkins(d, b), ...contas(d, b), ...parcelas(d, b), ...metas(d, b, agora), ...diario(d, b), ...semana(d, b)];
+  return [...checkins(d, b), ...contas(d, b), ...parcelas(d, b), ...metas(d, b, agora), ...diario(d, b), ...semana(d, b), ...pensadas(d, b)];
 }
 
 /** O que o agendador precisa de cada evento (vem de `eventosDe` da pessoa). */

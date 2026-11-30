@@ -81,6 +81,7 @@ model Pessoa {
   orcamentos         Orcamento[]
   metas              Meta[]
   rotina             Rotina?
+  comprasPensadas    CompraPensada[]
   checkins           CheckIn[]
   contasFixas        ContaFixa[]
   pagamentos         Pagamento[]
@@ -879,4 +880,32 @@ model LancamentoNaConta {
 
   @@index([pessoaId, dia])
   @@map("lancamentos_na_conta")
+}
+
+/// Compra que a pessoa pensou em fazer no simulador "Posso comprar?" e o que decidiu.
+model CompraPensada {
+  id          String    @id @default(uuid())
+  pessoaId    String
+  pessoa      Pessoa    @relation(fields: [pessoaId], references: [id], onDelete: Cascade)
+  item        String
+  /// Categoria do simulador.
+  tipo        String
+  /// Valor à vista (centavos).
+  valor       Int
+  parcelas    Int       @default(1)
+  /// Juros ao mês, em fração (0,03 = 3%).
+  taxaMensal  Float     @default(0)
+  necessidade String?
+  /// cabe, aperta ou nao-cabe.
+  veredito    String
+  /// comprar, guardar, amanha ou desistir; vazio se saiu no meio.
+  decisao     String?
+  metaId      String?
+  compraId    String?
+  lembrarEm   DateTime? @db.Date
+  criadaEm    DateTime  @default(now())
+  decididaEm  DateTime?
+
+  @@index([pessoaId, criadaEm])
+  @@map("compras_pensadas")
 }

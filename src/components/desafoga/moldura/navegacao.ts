@@ -30,6 +30,7 @@ export function recursoDoEndereco(href: string): Recurso | null {
   if (/\/conteudos(\/|$)/.test(href)) return "conteudos";
   if (/\/eventos(\/|$)|^\/convite\//.test(href)) return "eventos";
   if (/\/conquistas(\/|$)/.test(href)) return "conquistas";
+  if (/\/posso-comprar(\/|$)/.test(href)) return "posso-comprar";
   return null;
 }
 
@@ -84,6 +85,7 @@ interface Titulo {
 export function tituloDaRota(caminho: string): Titulo {
   if (caminho === "/app/registrar") return { titulo: "Registrar compra", subtitulo: "Leva menos de 30 segundos" };
   if (caminho === "/app/assistente") return { titulo: "Assistente", subtitulo: "Converse com a Luana como no WhatsApp" };
+  if (caminho === "/app/posso-comprar") return { titulo: "Posso comprar?", subtitulo: "Veja o que a compra faz com o seu mês" };
   if (caminho === "/app/dividas/fatura") return { titulo: "Enviar fatura", subtitulo: "A Luana lê os lançamentos e separa juros e tarifas" };
   if (caminho === "/app/contas") return { titulo: "Contas do mês", subtitulo: "O que você paga todo mês e quando vence" };
   if (caminho === "/app/rotina") return { titulo: "Rotina e privacidade", subtitulo: "Seus horários e o que quem te acompanha vê" };
