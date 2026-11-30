@@ -72,7 +72,7 @@ function anaEmMemoria() {
         } else if (e.tipo === "guardar-na-meta") {
           metas.find((m) => m.id === e.metaId)?.depositos.push({ id: `v${Date.now()}`, valor: e.valor, descricao: e.descricao, quando: agora.toISOString(), via: canal });
         }
-        else avisos.unshift({ id: `aviso-${avisos.length}`, pessoaId: "ana", tipo: e.aviso.tipo, texto: e.aviso.texto, quando: agora.toISOString() });
+        else if (e.tipo === "avisar-responsavel") avisos.unshift({ id: `aviso-${avisos.length}`, pessoaId: "ana", tipo: e.aviso.tipo, texto: e.aviso.texto, quando: agora.toISOString() });
       }
       estados[canal] = resultado.estado;
       const novas = resultado.respostas.map((r, i): Mensagem => ({ id: `m${i}`, de: "assistente", texto: r.texto, quando: agora.toISOString(), respostasRapidas: r.respostasRapidas }));
@@ -193,5 +193,13 @@ describe("fatura lida pela IA", () => {
     expect(f.lancamentos[0].compraId).toBe("ana-c4");
     expect(f.lancamentos[1].compraId).toBeNull();
     expect(respostaDaFatura(f, "whatsapp")).toContain("*R$ 196,56*");
+  });
+});
+
+describe("link nas respostas rápidas do WhatsApp", () => {
+  it("com href e origem, imprime o endereço completo", () => {
+    expect(paraWhatsapp({ texto: "Eu esperaria.", respostasRapidas: [{ rotulo: "Ver os caminhos", href: "/app/posso-comprar?pensada=p1" }, { rotulo: "Desisti" }] }, "https://desafoga.app")).toBe(
+      "Eu esperaria.\n\n• Ver os caminhos: https://desafoga.app/app/posso-comprar?pensada=p1\n• Desisti",
+    );
   });
 });

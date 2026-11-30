@@ -116,7 +116,7 @@ export async function conversar(
   const porRegra =
     intencao.tipo === "sofrimento" ||
     estado.etapa !== "livre" ||
-    ["plano", "extra", "juros", "resumo", "guardar", "metas", "pagar"].includes(intencao.tipo) ||
+    ["plano", "extra", "juros", "resumo", "guardar", "metas", "pagar", "posso-comprar"].includes(intencao.tipo) ||
     !ia;
 
   if (porRegra) {
@@ -145,8 +145,10 @@ export async function conversar(
 }
 
 /** Respostas rápidas viram opções numeradas no WhatsApp, que não tem botões. */
-export function paraWhatsapp(m: Pick<Mensagem, "texto" | "respostasRapidas">): string {
+export function paraWhatsapp(m: Pick<Mensagem, "texto" | "respostasRapidas">, origem?: string): string {
   if (!m.respostasRapidas?.length) return m.texto;
-  const opcoes = m.respostasRapidas.map((r) => (r.emocao ? `${r.emocao} - ${r.rotulo}` : `• ${r.rotulo}`));
+  const opcoes = m.respostasRapidas.map((r) =>
+    r.emocao ? `${r.emocao} - ${r.rotulo}` : r.href && origem ? `• ${r.rotulo}: ${origem}${r.href}` : `• ${r.rotulo}`,
+  );
   return `${m.texto}\n\n${opcoes.join("\n")}`;
 }

@@ -339,3 +339,71 @@ describe("contas do mês pela Luana", () => {
   });
 });
 
+
+describe("posso comprar? na conversa", () => {
+  it("entende quem pensa em comprar, sem registrar compra", () => {
+    expect(entender("quero comprar um celular de 7500 em 12x")).toEqual({ tipo: "posso-comprar", item: "Celular", valor: 750000, parcelas: 12 });
+    expect(entender("posso comprar uma tv de 2000?")).toMatchObject({ tipo: "posso-comprar", item: "Tv", valor: 200000, parcelas: null });
+    expect(entender("quero comprar celular 7500")).toMatchObject({ tipo: "posso-comprar", valor: 750000 });
+    expect(entender("comprei celular 7500")).toMatchObject({ tipo: "compra" });
+    expect(entender("to pensando em comprar")).toEqual({ tipo: "posso-comprar", item: "", valor: null, parcelas: null });
+    expect(entender("tô querendo comprar um tênis em 3 vezes de 300")).toMatchObject({ tipo: "posso-comprar", item: "Tênis", valor: 30000, parcelas: 3 });
+  });
+
+  const dadosDaAna = {
+    renda: { valor: 1_500_000, dia: 5 },
+    contas: ana.contas,
+    dividas: ana.dividas,
+    plano: ana.plano,
+    parceladas: [],
+    cartoes: [],
+    metas: ana.metas,
+    compras: ana.compras,
+    orcamentos: ana.orcamentos,
+    decididas: [],
+  };
+  const comSimulacao: ContextoAssistente = { ...ctx, simulacao: dadosDaAna };
+
+  it("sem valor pergunta quanto custa; sem parcelas pergunta à vista ou parcelado", () => {
+    const a = responder(ESTADO_INICIAL, "to pensando em comprar", comSimulacao);
+    expect(a.estado).toMatchObject({ etapa: "posso-comprar-valor" });
+    expect(a.respostas[0].texto).toContain("Quanto custa?");
+    expect(a.efeitos).toEqual([]);
+    const b = responder(ESTADO_INICIAL, "posso comprar uma tv de 2000?", comSimulacao);
+    expect(b.estado).toMatchObject({ etapa: "posso-comprar-parcelas", item: "Tv", valor: 200000 });
+    expect(b.respostas[0].respostasRapidas?.map((r) => r.rotulo)).toEqual(["À vista", "Parcelado"]);
+    const c = responder(b.estado, "em 10x", comSimulacao);
+    expect(c.estado).toMatchObject({ etapa: "posso-comprar-decisao", item: "Tv", valor: 200000 });
+  });
+
+  it("completo: guarda a compra pensada, dá o veredito curto e oferece os caminhos", () => {
+    const r = responder(ESTADO_INICIAL, "quero comprar um celular de 7500 em 12x", comSimulacao);
+    const efeito = r.efeitos[0];
+    expect(efeito).toMatchObject({ tipo: "pensar-compra", compra: { item: "Celular", tipo: "celular", valor: 750000, parcelas: 12, taxaMensal: 0.03, necessidade: null } });
+    const id = efeito.tipo === "pensar-compra" ? efeito.id : "";
+    expect(id).toMatch(/[0-9a-f-]{36}/);
+    expect(r.respostas[0].texto).toContain("contei 3% ao mês");
+    expect(r.respostas[0].respostasRapidas).toEqual([
+      { rotulo: "Ver os caminhos", href: `/app/posso-comprar?pensada=${id}` },
+      { rotulo: "Decidir amanhã" },
+      { rotulo: "Desisti" },
+    ]);
+    expect(r.estado).toEqual({ etapa: "posso-comprar-decisao", pensadaId: id, item: "Celular", valor: 750000, parcelas: 12 });
+  });
+
+  it("decidir amanhã e desistir gravam a decisão", () => {
+    const estado: EstadoConversa = { etapa: "posso-comprar-decisao", pensadaId: "p1", item: "Celular", valor: 750000, parcelas: 12 };
+    const amanha = responder(estado, "Decidir amanhã", comSimulacao);
+    expect(amanha.efeitos).toEqual([{ tipo: "decidir-compra", id: "p1", decisao: "amanha" }]);
+    expect(amanha.estado).toEqual(ESTADO_INICIAL);
+    const desisti = responder(estado, "Desisti", comSimulacao);
+    expect(desisti.efeitos).toEqual([{ tipo: "decidir-compra", id: "p1", decisao: "desistir" }]);
+    expect(desisti.respostas[0].texto).toContain("deixou de gastar R$");
+  });
+
+  it("sem renda, não dá veredito: leva para a tela já preenchida", () => {
+    const r = responder(ESTADO_INICIAL, "quero comprar um celular de 7500 em 12x", { ...ctx, simulacao: { ...dadosDaAna, renda: null } });
+    expect(r.efeitos).toEqual([]);
+    expect(r.respostas[0].respostasRapidas).toEqual([{ rotulo: "Ver os caminhos", href: "/app/posso-comprar?item=Celular&valor=7500&parcelas=12" }]);
+  });
+});

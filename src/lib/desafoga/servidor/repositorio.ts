@@ -3,6 +3,7 @@
  * os tipos de domínio que as telas e a Luana usam. Quem pode ver ou mudar o
  * quê é decidido antes, em `acesso.ts`.
  */
+import { recursoLigado } from "@/lib/recursos";
 import type { ContextoAssistente, EstadoConversa } from "@/lib/assistente/conversa";
 import { ESTADO_INICIAL } from "@/lib/assistente/conversa";
 import { AVISOS_PADRAO, cartoesDasFontes, cabeNoMes, chaveDoDia, compromissosDoMes, dinheiroDoMes, metaNoMes, notaMedia, totaisDoMes, type DinheiroDoMes, type Frequencia, ROTINA_PADRAO, type ConfigDosAvisos, situacaoDaMeta, type CategoriaDaConta, type CheckIn, type ContaFixa, type Pagamento, type Periodo, type Renda, type Rotina, type Categoria, type Emocao, type Estrategia, type Necessidade, type TipoDivida, type TipoLancamento, type CompraPensada, type DadosDaSimulacao, type DecisaoDaCompra, type NecessidadeDaCompra, type NovaCompraPensada, type TipoDaCompra, type Veredito } from "@/lib/finance";
@@ -320,6 +321,8 @@ export async function contextoDoAssistente(pessoaId: string, canal: Canal, agora
     canal,
     cartoes: cartoes.map((x) => ({ id: x.id, nome: x.nome })),
     acompanhaODinheiro: cartoes.length > 0 || saldoInformado > 0,
+    // Só com o "Posso comprar?" ligado: são mais algumas consultas por mensagem.
+    simulacao: recursoLigado("posso-comprar") ? await dadosDaSimulacao(pessoaId, agora) : undefined,
   };
 }
 

@@ -6,6 +6,7 @@
 import { lerValorEmReais } from "@/lib/dinheiro";
 import {
   TAXA_QUANDO_NAO_SABE,
+  tipoPeloItem,
   type Caminho,
   type Categoria,
   type CompraPensada,
@@ -17,6 +18,8 @@ import {
   type Veredito,
 } from "@/lib/finance";
 import type { MetaEditada } from "@/services/tipos";
+
+export { tipoPeloItem };
 import { reais } from "@/lib/formatar";
 
 /** R$ 1 a R$ 1 milhão, como a rota aceita. */
@@ -42,23 +45,6 @@ export const NOME_DO_TIPO: Record<TipoDaCompra, string> = {
 };
 
 export const valorValido = (v: number | null | undefined): v is number => typeof v === "number" && v >= VALOR_MINIMO && v <= VALOR_MAXIMO;
-
-/** Palavras do nome que indicam o tipo ("celular novo" -> celular). */
-const PALAVRAS: [TipoDaCompra, RegExp][] = [
-  ["celular", /\b(celular|iphone|smartphone|telefone|galaxy|xiaomi|motorola)\b/],
-  ["eletronico", /\b(tv|televis[aã]o|notebook|computador|pc|tablet|ipad|videogame|playstation|ps5|xbox|fone|caixa de som|smartwatch|rel[oó]gio|monitor|c[aâ]mera)\b/],
-  ["roupa", /\b(roupa|t[eê]nis|sapato|camisa|camiseta|cal[cç]a|vestido|jaqueta|casaco|bolsa|blusa|bermuda|sand[aá]lia)\b/],
-  ["beleza", /\b(maquiagem|perfume|creme|cabelo|unha|sal[aã]o|batom|skincare|est[eé]tica)\b/],
-  ["casa", /\b(sof[aá]|geladeira|fog[aã]o|m[aá]quina de lavar|cama|colch[aã]o|m[oó]vel|m[oó]veis|mesa|cadeira|arm[aá]rio|micro-?ondas|ar condicionado|ventilador)\b/],
-  ["viagem", /\b(viagem|passagem|hotel|pousada|excurs[aã]o|f[eé]rias)\b/],
-  ["educacao", /\b(curso|faculdade|escola|livro|livros|apostila|mensalidade|p[oó]s|idioma|ingl[eê]s)\b/],
-];
-
-/** Tipo pelo nome da compra, ou null se não der para saber. */
-export function tipoPeloItem(item: string): TipoDaCompra | null {
-  const t = item.toLowerCase();
-  return PALAVRAS.find(([, re]) => re.test(t))?.[0] ?? null;
-}
 
 const primeiro = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 

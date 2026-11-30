@@ -42,6 +42,8 @@ export type Intencao =
   /** "minhas metas", "como está minha meta" */
   | { tipo: "metas" }
   | { tipo: "vontade-de-comprar" }
+  /** "quero comprar um celular de 7500 em 12x": pensa em comprar (não comprou); item "" se não disse o quê. */
+  | { tipo: "posso-comprar"; item: string; valor: number | null; parcelas: number | null }
   | { tipo: "livre" };
 
 const PALAVRA_SOLTA = "comprei|gastei|paguei|um|uma|uns|umas|de|do|da|dos|das|no|na|em|com|reais|real|por|pra|para|o|a|os|as";
@@ -99,6 +101,24 @@ function lerGuardar(t: string, nomesDasMetas: string[]): Intencao | null {
   return null;
 }
 
+/** Quem ainda vai comprar (no texto já normalizado, sem acento). */
+const PENSA_EM_COMPRAR = /(quero comprar|posso comprar|pensando em comprar|(to|tou|estou|t[aá]) querendo comprar|vou comprar)\b/;
+/** A mesma frase no texto original (com acento), para tirar do nome da compra. */
+const PENSA_EM_COMPRAR_ORIGINAL = /^.*?(quero comprar|posso comprar|pensando em comprar|(t[oô]|tou|estou|t[aá]) querendo comprar|vou comprar)\b/i;
+/** "em 12x", "12 x", "em 3 vezes". */
+const PARCELAS = /(?:em\s+)?(\d{1,2})\s*(?:x\b|vezes\b)/i;
+
+/** "quero comprar um tênis em 3 vezes de 300" -> item "Tênis", valor 30000, parcelas 3. */
+function lerPossoComprar(texto: string): Extract<Intencao, { tipo: "posso-comprar" }> {
+  const depois = texto.replace(PENSA_EM_COMPRAR_ORIGINAL, " ");
+  const p = PARCELAS.exec(depois);
+  const parcelas = p ? Number(p[1]) : null;
+  const semParcelas = depois.replace(PARCELAS, " ");
+  const valor = lerValorEmReais(normalizar(semParcelas));
+  const nome = nomeDaCompra(semParcelas);
+  return { tipo: "posso-comprar", item: nome === "Compra" ? "" : nome, valor, parcelas: parcelas && parcelas >= 1 ? parcelas : null };
+}
+
 export function entender(texto: string, nomesDasMetas: string[] = []): Intencao {
   const t = normalizar(texto);
   if (indicaSofrimentoIntenso(t)) return { tipo: "sofrimento" };
@@ -106,8 +126,10 @@ export function entender(texto: string, nomesDasMetas: string[] = []): Intencao 
   if (guardar) return guardar;
   if (/^(meu )?plano\b|como (eu )?saio das dividas/.test(t)) return { tipo: "plano" };
 
-  const valor = lerValorEmReais(t);
   const ehCompra = /^(comprei|gastei)\b/.test(t);
+  // Antes da compra e dos juros: "quero comprar celular 7500 em 12x sem juros" não é compra feita nem dúvida de juros.
+  if (!ehCompra && PENSA_EM_COMPRAR.test(t)) return lerPossoComprar(texto);
+  const valor = lerValorEmReais(t);
   if (!ehCompra && valor && /(a mais|extra|e se eu pagar|pagar mais)/.test(t)) {
     return { tipo: "extra", valor };
   }

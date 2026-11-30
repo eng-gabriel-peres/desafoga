@@ -14,7 +14,9 @@ import {
   Zap,
   type LucideIcon,
   CalendarCheck,
+  CircleHelp,
 } from "lucide-react";
+import { recursoLigado } from "@/lib/recursos";
 import { useEffect, useId, useRef, useState } from "react";
 
 export interface Comando {
@@ -35,6 +37,9 @@ export const ENVIAR_ARQUIVO: Comando = {
 
 export const COMANDOS: Comando[] = [
   { Icone: ShoppingBag, titulo: "Registrar uma compra", descricao: "Ex.: comprei pão 12", acao: { tipo: "escrever", texto: "comprei " } },
+  ...(recursoLigado("posso-comprar")
+    ? [{ Icone: CircleHelp, titulo: "Posso comprar?", descricao: "Ex.: quero comprar um celular de 2000 em 10x", acao: { tipo: "escrever", texto: "quero comprar " } } satisfies Comando]
+    : []),
   { Icone: PiggyBank, titulo: "Guardei dinheiro", descricao: "Ex.: guardei 50. Coloca o valor numa meta e mostra quanto falta", acao: { tipo: "escrever", texto: "guardei " } },
   { Icone: CalendarCheck, titulo: "Paguei uma conta", descricao: "Ex.: paguei luz 87,50. Marca a conta do mês como paga", acao: { tipo: "escrever", texto: "paguei " } },
   { Icone: TrendingDown, titulo: "E se eu pagar mais?", descricao: "Simula pagar R$ 200 a mais por mês", acao: { tipo: "enviar", texto: "e se eu pagar 200 a mais?" } },
