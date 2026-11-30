@@ -24,3 +24,29 @@ export function desligadosDe(variavel: string | undefined): Set<Recurso> {
 // Escrito por extenso para o Next embutir o valor no código do navegador; lido a cada
 // chamada para os testes poderem ligar e desligar.
 export const recursoLigado = (r: Recurso): boolean => !desligadosDe(process.env.NEXT_PUBLIC_RECURSOS_DESLIGADOS).has(r);
+
+/** Para onde vai quem abre a tela de um recurso desligado. `:resto*` cobre a tela e as de dentro. */
+const TELAS_DO_RECURSO: Record<Recurso, { source: string; destination: string }[]> = {
+  conteudos: [
+    { source: "/app/conteudos/:resto*", destination: "/app/hoje" },
+    { source: "/painel/conteudos/:resto*", destination: "/painel" },
+  ],
+  eventos: [
+    { source: "/app/eventos/:resto*", destination: "/app/hoje" },
+    { source: "/painel/eventos/:resto*", destination: "/painel" },
+    { source: "/convite/:resto*", destination: "/" },
+  ],
+  conquistas: [
+    { source: "/app/conquistas/:resto*", destination: "/app/hoje" },
+    { source: "/painel/:id/conquistas/:resto*", destination: "/painel/:id" },
+  ],
+};
+
+/**
+ * Redirecionamentos do next.config: o recurso desligado volta antes de a tela
+ * renderizar (um redirect() no meio da pré-renderização gera erro no console
+ * do desenvolvimento).
+ */
+export function redirecionamentos(desligados: Set<Recurso>): { source: string; destination: string; permanent: false }[] {
+  return RECURSOS.filter((r) => desligados.has(r)).flatMap((r) => TELAS_DO_RECURSO[r].map((t) => ({ ...t, permanent: false as const })));
+}
