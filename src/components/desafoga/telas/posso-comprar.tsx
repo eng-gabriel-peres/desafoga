@@ -3,21 +3,37 @@
 import { ArrowLeft, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { useAgora } from "@/hooks/use-agora";
 import { useConsulta } from "@/hooks/use-consulta";
-import { simularCompra, type CompraSimulada, type DadosDaSimulacao, type Renda, type Simulacao, type TipoDaCompra } from "@/lib/finance";
+import {
+  caminhosParaCaber,
+  simularCompra,
+  type Caminho,
+  type CompraSimulada,
+  type DadosDaSimulacao,
+  type DecisaoDaCompra,
+  type Renda,
+  type Simulacao,
+  type TipoDaCompra,
+} from "@/lib/finance";
 import {
   PASSO,
-  reaisRedondos,
+  categoriaDoTipo,
   compraCompleta,
   compraDaPensada,
   compraDaUrl,
   depoisDaNecessidade,
   itemDoTipo,
+  metaDoCaminho,
   passoAnterior,
   passosComPergunta,
+  sugestaoDaDecisao,
 } from "../posso-comprar/compra";
+import { PassoCaminhos } from "../posso-comprar/caminhos";
+import { PassoDecisao, PassoFim } from "../posso-comprar/decisao";
+import { PassoVeredito } from "../posso-comprar/veredito";
+import { useAbrirRegistro } from "../registro";
 import { PassoAnalisando, PassoNecessidade, PassoParcelas, PassoRenda, PassoTipo, PassoValor } from "../posso-comprar/perguntas";
 import { servicos } from "@/services";
 import { useMinhaPessoaId } from "../sessao";
@@ -55,6 +71,16 @@ export function TelaPossoComprar({ consulta }: { consulta: Consulta }) {
   const [pediuRenda, setPediuRenda] = useState(false);
   /** A renda que a pessoa acabou de dizer, até os dados recarregarem com ela. */
   const [rendaSalva, setRendaSalva] = useState<Renda | null>(null);
+  /** A compra pensada guardada ao chegar no veredito (ou a reaberta); a decisão é gravada nela. */
+  const pensada = useRef<Promise<string | null> | null>(null);
+  const [caminho, setCaminho] = useState<Caminho["tipo"] | null>(null);
+  /** "Comprar agora" do veredito pula os caminhos: o ← da decisão volta ao veredito. */
+  const [decisaoDireta, setDecisaoDireta] = useState(false);
+  const [decisaoInicial, setDecisaoInicial] = useState<DecisaoDaCompra | null>(null);
+  const [decisao, setDecisao] = useState<DecisaoDaCompra | null>(null);
+  const [metaCriada, setMetaCriada] = useState(false);
+  const [erroDaDecisao, setErroDaDecisao] = useState("");
+  const abrirRegistro = useAbrirRegistro();
 
   const buscados = useConsulta(`simulacao:${pessoaId}`, () => servicos.comprasPensadas.dados(pessoaId));
   const pensadas = useConsulta(pensadaId ? `pensadas:${pessoaId}` : "sem-pensadas", () =>
@@ -95,13 +121,96 @@ export function TelaPossoComprar({ consulta }: { consulta: Consulta }) {
       setPediuRenda(true);
       return setEstado((e) => ({ ...e, passo: PASSO.renda }));
     }
-    setSimulacao(simularCompra(compra, dados, agora));
+    const s = simularCompra(compra, dados, agora);
+    setSimulacao(s);
+    // Guarda a compra pensada uma vez por análise (a reaberta já existe); a decisão do passo 9 grava nela.
+    if (!pensada.current && !pensadaAberta) {
+      const { item, tipo, valor, parcelas, taxaMensal, necessidade } = compra;
+      pensada.current = servicos.comprasPensadas
+        .pensar(pessoaId, { item, tipo, valor, parcelas, taxaMensal, necessidade, veredito: s.veredito })
+        .then((p) => p.id)
+        .catch(() => null);
+    }
     setEstado((e) => ({ ...e, passo: PASSO.veredito }));
-  }, [dados, agora, compra]);
+  }, [dados, agora, compra, pessoaId, pensadaAberta]);
+
+  const caminhos = useMemo(
+    () => (simulacao && dados && agora && compraCompleta(compra) ? caminhosParaCaber(compra, simulacao, dados, agora) : []),
+    [simulacao, dados, agora, compra],
+  );
+  const escolhido = caminhos.find((c) => c.tipo === caminho);
+  const juntar =
+    escolhido && escolhido.tipo !== "gastar-menos" ? escolhido : (caminhos.find((c): c is Extract<Caminho, { tipo: "juntar" }> => c.tipo === "juntar") ?? null);
+
+  async function idDaPensada(): Promise<string | null> {
+    if (pensadaAberta) return pensadaAberta;
+    if (!pensada.current && compraCompleta(compra) && simulacao) {
+      const { item, tipo, valor, parcelas, taxaMensal, necessidade } = compra;
+      pensada.current = servicos.comprasPensadas
+        .pensar(pessoaId, { item, tipo, valor, parcelas, taxaMensal, necessidade, veredito: simulacao.veredito })
+        .then((p) => p.id)
+        .catch(() => null);
+    }
+    const id = await pensada.current;
+    if (!id) pensada.current = null;
+    return id ?? null;
+  }
+
+  function abrirRegistroDaPensada(id: string) {
+    if (!compraCompleta(compra)) return;
+    abrirRegistro({ tipo: "pensada", pensadaId: id, item: compra.item, valor: compra.valor, categoria: categoriaDoTipo(compra.tipo), parcelas: compra.parcelas > 1 ? compra.parcelas : null });
+  }
+
+  async function confirmarDecisao(d: DecisaoDaCompra) {
+    setErroDaDecisao("");
+    const id = await idDaPensada();
+    if (!id) return setErroDaDecisao("Não consegui guardar essa compra agora. Tente de novo.");
+    try {
+      await servicos.comprasPensadas.decidir(pessoaId, id, { decisao: d });
+    } catch (e) {
+      return setErroDaDecisao(e instanceof Error ? e.message : "Não consegui guardar a decisão. Tente de novo.");
+    }
+    setDecisao(d);
+    ir(PASSO.fim);
+    if (d === "comprar") abrirRegistroDaPensada(id);
+  }
+
+  /** Cria a meta do caminho de juntar; devolve a recusa da rota (ex.: não cabe no mês), ou null. */
+  async function criarMeta(plano: Extract<Caminho, { tipo: "juntar" | "juntar-rapido" }>): Promise<string | null> {
+    if (!compraCompleta(compra)) return "Não há um caminho de juntar para esta compra.";
+    try {
+      const meta = await servicos.metas.salvar(pessoaId, metaDoCaminho(compra, plano));
+      const id = await idDaPensada();
+      if (id) await servicos.comprasPensadas.decidir(pessoaId, id, { decisao: "guardar", metaId: meta.id }).catch(() => undefined);
+      setMetaCriada(true);
+      return null;
+    } catch (e) {
+      return e instanceof Error ? e.message : "Não consegui criar a meta agora.";
+    }
+  }
+
+  function simularOutra() {
+    pensada.current = null;
+    setSimulacao(null);
+    setPensadaAberta(null);
+    setCaminho(null);
+    setDecisao(null);
+    setDecisaoInicial(null);
+    setDecisaoDireta(false);
+    setMetaCriada(false);
+    setErroDaDecisao("");
+    setEstado({ passo: PASSO.tipo, compra: {} });
+    if (pensadaId) router.replace("/app/posso-comprar");
+  }
 
   function voltar() {
     if (passo <= PASSO.tipo) return router.push(SAIDA);
-    if (passo >= PASSO.analisando) setSimulacao(null);
+    if (passo > PASSO.veredito) return ir(passoAnterior(passo, pediuRenda, decisaoDireta));
+    // Voltar do veredito muda a compra: a próxima análise guarda uma compra pensada nova.
+    if (passo >= PASSO.analisando) {
+      setSimulacao(null);
+      if (!pensadaAberta) pensada.current = null;
+    }
     ir(passoAnterior(passo, pediuRenda));
   }
 
@@ -174,29 +283,63 @@ export function TelaPossoComprar({ consulta }: { consulta: Consulta }) {
       )}
       {passo === PASSO.renda && <PassoRenda inicial={rendaSalva ?? dados?.renda ?? null} salvar={salvarRenda} />}
       {passo === PASSO.analisando && <PassoAnalisando pronto={!!dados && !!agora} terminar={terminarAnalise} />}
-      {passo === PASSO.veredito && simulacao && <VereditoProvisorio simulacao={simulacao} guardada={!!pensadaAberta} />}
+      {passo === PASSO.veredito && simulacao && compraCompleta(compra) && (
+        <PassoVeredito
+          compra={compra}
+          simulacao={simulacao}
+          verCaminhos={() => {
+            // Quando cabe, não há o que fazer caber: segue direto para a decisão.
+            const cabe = simulacao.veredito === "cabe";
+            setDecisaoDireta(cabe);
+            ir(cabe ? PASSO.decisao : PASSO.caminhos);
+          }}
+          comprarAgora={() => {
+            setDecisaoInicial("comprar");
+            setDecisaoDireta(true);
+            ir(PASSO.decisao);
+          }}
+          metaPrimeiro={() => {
+            setCaminho(caminhos.some((c) => c.tipo === "juntar") ? "juntar" : null);
+            setDecisaoInicial("guardar");
+            setDecisaoDireta(false);
+            ir(PASSO.caminhos);
+          }}
+        />
+      )}
+      {passo === PASSO.caminhos && (
+        <PassoCaminhos
+          caminhos={caminhos}
+          escolhido={caminho}
+          escolher={(t) => {
+            setCaminho(t);
+            if (t !== "gastar-menos") setDecisaoInicial("guardar");
+          }}
+          continuar={() => ir(PASSO.decisao)}
+        />
+      )}
+      {passo === PASSO.decisao && simulacao && (
+        <PassoDecisao
+          key={decisaoInicial ?? "nenhuma"}
+          inicial={decisao ?? decisaoInicial}
+          sugestao={sugestaoDaDecisao(compra.necessidade ?? null, simulacao.veredito)}
+          confirmar={confirmarDecisao}
+          erro={erroDaDecisao}
+        />
+      )}
+      {passo === PASSO.fim && decisao && compraCompleta(compra) && (
+        <PassoFim
+          decisao={decisao}
+          compra={compra}
+          juntar={juntar}
+          criarMeta={criarMeta}
+          metaCriada={metaCriada}
+          abrirRegistro={async () => {
+            const id = await idDaPensada();
+            if (id) abrirRegistroDaPensada(id);
+          }}
+          simularOutra={simularOutra}
+        />
+      )}
     </div>
-  );
-}
-
-const TITULO_DO_VEREDITO: Record<Simulacao["veredito"], string> = {
-  cabe: "Cabe no seu mês",
-  "atrasa-metas": "Cabe, mas atrasa suas metas",
-  "nao-compraria": "Eu não compraria agora",
-  esperaria: "Eu esperaria",
-};
-
-/** Lugar do veredito (passo 7): a tela completa, com caminhos e decisão, vem na próxima etapa. */
-function VereditoProvisorio({ simulacao, guardada }: { simulacao: Simulacao; guardada: boolean }) {
-  return (
-    <section aria-labelledby="veredito" className="entrar px-4 pt-2 desk:px-0 desk:pt-4" data-guardada={guardada || undefined}>
-      <h2 id="veredito" className="text-[1.6rem] leading-tight font-bold">
-        {TITULO_DO_VEREDITO[simulacao.veredito]}
-      </h2>
-      <p className="mt-2 text-muted">
-        Parcela de {reaisRedondos(simulacao.parcela)}
-        {simulacao.sobraComParcela !== null && <>; no pior mês sobram {reaisRedondos(simulacao.sobraComParcela)}</>}.
-      </p>
-    </section>
   );
 }

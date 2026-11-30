@@ -2,6 +2,11 @@ import { describe, expect, it } from "vitest";
 import type { CompraPensada } from "@/lib/finance";
 import {
   PASSO,
+  categoriaDoTipo,
+  iconeDoTipo,
+  mesCurto,
+  metaDoCaminho,
+  sugestaoDaDecisao,
   compraCompleta,
   compraDaPensada,
   compraDaUrl,
@@ -107,5 +112,61 @@ describe("formatos", () => {
     expect(textoDoValor(750_000)).toBe("7.500");
     expect(textoDoValor(750_050)).toBe("7.500,50");
     expect(textoDoValor(0)).toBe("");
+  });
+});
+
+describe("depois do veredito", () => {
+  const compra = { item: "Celular", tipo: "celular" as const, valor: 750_000, parcelas: 12, taxaMensal: 0.03, jurosInformados: "nao-sei" as const, necessidade: "quero" as const };
+
+  it("sugere a decisão pela necessidade e pelo veredito", () => {
+    expect(sugestaoDaDecisao("impulso", "cabe")).toBe("amanha");
+    expect(sugestaoDaDecisao("impulso", "nao-compraria")).toBe("amanha");
+    expect(sugestaoDaDecisao("quero", "nao-compraria")).toBe("guardar");
+    expect(sugestaoDaDecisao("preciso", "esperaria")).toBe("guardar");
+    expect(sugestaoDaDecisao("quero", "cabe")).toBeNull();
+    expect(sugestaoDaDecisao(null, "atrasa-metas")).toBeNull();
+  });
+
+  it("leva o tipo para a categoria do Registrar e o ícone da meta", () => {
+    expect(categoriaDoTipo("roupa")).toBe("Roupa");
+    expect(categoriaDoTipo("casa")).toBe("Casa");
+    expect(categoriaDoTipo("beleza")).toBe("Farmácia");
+    expect(categoriaDoTipo("celular")).toBe("Outro");
+    expect(iconeDoTipo("celular")).toBe("smartphone");
+    expect(iconeDoTipo("viagem")).toBe("plane");
+    expect(iconeDoTipo("casa")).toBe("home");
+    expect(iconeDoTipo("educacao")).toBe("graduation-cap");
+    expect(iconeDoTipo("roupa")).toBe("gift");
+  });
+
+  it("monta a meta do caminho de juntar, com prazo no último dia do mês da compra", () => {
+    expect(metaDoCaminho(compra, { tipo: "juntar", porMes: 62_500, meses: 12, mesDaCompra: "2027-02" })).toEqual({
+      nome: "Celular",
+      icone: "smartphone",
+      cor: "azul",
+      alvo: 750_000,
+      inicial: 0,
+      modo: "prazo",
+      frequencia: "mes",
+      valorPorPeriodo: 62_500,
+      prazo: "2027-02-28",
+      lembrete: true,
+    });
+    expect(metaDoCaminho(compra, { tipo: "juntar-rapido", porMes: 80_000, meses: 10, mesDaCompra: "2028-02", cortes: [] }).prazo).toBe("2028-02-29");
+  });
+
+  it("escreve o mês curto", () => {
+    expect(mesCurto("2027-07")).toBe("jul/27");
+    expect(mesCurto("2026-12")).toBe("dez/26");
+  });
+});
+
+describe("voltar depois do veredito", () => {
+  it("caminhos volta ao veredito; decisão volta aos caminhos (ou ao veredito, se veio direto); o fim volta à decisão", () => {
+    expect(passoAnterior(PASSO.caminhos, false)).toBe(PASSO.veredito);
+    expect(passoAnterior(PASSO.decisao, false)).toBe(PASSO.caminhos);
+    expect(passoAnterior(PASSO.decisao, false, true)).toBe(PASSO.veredito);
+    expect(passoAnterior(PASSO.fim, true)).toBe(PASSO.decisao);
+    expect(passoAnterior(PASSO.veredito, true)).toBe(PASSO.renda);
   });
 });

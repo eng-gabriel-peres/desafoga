@@ -4,7 +4,19 @@
  * As contas (parcela, juros, veredito) ficam em `@/lib/finance`.
  */
 import { lerValorEmReais } from "@/lib/dinheiro";
-import { TAXA_QUANDO_NAO_SABE, type CompraPensada, type CompraSimulada, type TipoDaCompra } from "@/lib/finance";
+import {
+  TAXA_QUANDO_NAO_SABE,
+  type Caminho,
+  type Categoria,
+  type CompraPensada,
+  type CompraSimulada,
+  type DecisaoDaCompra,
+  type IconeDaMeta,
+  type NecessidadeDaCompra,
+  type TipoDaCompra,
+  type Veredito,
+} from "@/lib/finance";
+import type { MetaEditada } from "@/services/tipos";
 import { reais } from "@/lib/formatar";
 
 /** R$ 1 a R$ 1 milhão, como a rota aceita. */
@@ -14,7 +26,7 @@ export const MAX_PARCELAS = 24;
 export const TAMANHO_DO_ITEM = 60;
 
 /** Passos da tela. 5 (renda) só aparece para quem não tem renda salva; 7 é o veredito. */
-export const PASSO = { tipo: 1, valor: 2, parcelas: 3, necessidade: 4, renda: 5, analisando: 6, veredito: 7 } as const;
+export const PASSO = { tipo: 1, valor: 2, parcelas: 3, necessidade: 4, renda: 5, analisando: 6, veredito: 7, caminhos: 8, decisao: 9, fim: 10 } as const;
 
 export const TIPOS: TipoDaCompra[] = ["celular", "eletronico", "roupa", "beleza", "casa", "viagem", "educacao", "outra"];
 
@@ -124,7 +136,10 @@ export const passosComPergunta = (pedeRenda: boolean): number[] => [PASSO.tipo, 
 export const depoisDaNecessidade = (temRenda: boolean) => (temRenda ? PASSO.analisando : PASSO.renda);
 
 /** O ←: o "Analisando" e o veredito voltam para a última pergunta. */
-export function passoAnterior(passo: number, pediuRenda: boolean): number {
+export function passoAnterior(passo: number, pediuRenda: boolean, decisaoDireta = false): number {
+  if (passo === PASSO.fim) return PASSO.decisao;
+  if (passo === PASSO.decisao) return decisaoDireta ? PASSO.veredito : PASSO.caminhos;
+  if (passo === PASSO.caminhos) return PASSO.veredito;
   if (passo >= PASSO.analisando) return pediuRenda ? PASSO.renda : PASSO.necessidade;
   return Math.max(PASSO.tipo, passo - 1);
 }
@@ -137,4 +152,54 @@ export function itemDoTipo(tipo: TipoDaCompra, atual: string | undefined, daUrl:
   if (daUrl) return daUrl;
   if (tipo !== "outra") return NOME_DO_TIPO[tipo];
   return atual && !Object.values(NOME_DO_TIPO).includes(atual) ? atual : "";
+}
+
+/** A opção marcada como "Sugestão" no passo da decisão: impulso pede um dia; o que não cabe pede guardar antes. */
+export function sugestaoDaDecisao(necessidade: NecessidadeDaCompra | null, veredito: Veredito): DecisaoDaCompra | null {
+  if (necessidade === "impulso") return "amanha";
+  if (veredito === "nao-compraria" || veredito === "esperaria") return "guardar";
+  return null;
+}
+
+/** Categoria do Registrar para "Comprar agora". */
+export function categoriaDoTipo(tipo: TipoDaCompra): Categoria {
+  if (tipo === "roupa") return "Roupa";
+  if (tipo === "casa") return "Casa";
+  if (tipo === "beleza") return "Farmácia";
+  return "Outro";
+}
+
+/** Ícone da meta criada por "Vou guardar primeiro". */
+export function iconeDoTipo(tipo: TipoDaCompra): IconeDaMeta {
+  if (tipo === "celular") return "smartphone";
+  if (tipo === "viagem") return "plane";
+  if (tipo === "casa") return "home";
+  if (tipo === "educacao") return "graduation-cap";
+  return "gift";
+}
+
+/** Meta já preenchida a partir de um caminho de juntar: o prazo é o último dia do mês da compra. */
+export function metaDoCaminho(compra: CompraSimulada, caminho: Extract<Caminho, { tipo: "juntar" | "juntar-rapido" }>): MetaEditada {
+  const [ano, mes] = caminho.mesDaCompra.split("-").map(Number);
+  const ultimoDia = new Date(Date.UTC(ano, mes, 0)).getUTCDate();
+  return {
+    nome: compra.item,
+    icone: iconeDoTipo(compra.tipo),
+    cor: "azul",
+    alvo: compra.valor,
+    inicial: 0,
+    modo: "prazo",
+    frequencia: "mes",
+    valorPorPeriodo: caminho.porMes,
+    prazo: `${caminho.mesDaCompra}-${String(ultimoDia).padStart(2, "0")}`,
+    lembrete: true,
+  };
+}
+
+const MESES_CURTOS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+
+/** "2027-07" -> "jul/27" */
+export function mesCurto(anoMes: string): string {
+  const [ano, mes] = anoMes.split("-");
+  return `${MESES_CURTOS[Number(mes) - 1]}/${ano.slice(2)}`;
 }

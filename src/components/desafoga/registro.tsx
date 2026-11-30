@@ -7,12 +7,14 @@ import { FluxoDeRegistro } from "./telas/registrar";
 /**
  * Registro já preenchido:
  * - "banco": uma compra que veio do banco (valor fixo, categoria automática que dá para trocar);
- * - "completar": uma compra registrada sozinha pelo banco, só falta dizer como estava.
+ * - "completar": uma compra registrada sozinha pelo banco, só falta dizer como estava;
+ * - "pensada": "Comprar agora" no Posso comprar? (tudo editável; ao salvar, liga a compra à compra pensada).
  */
 /** `dia` ("YYYY-MM-DD") e `loja` (como veio do banco) ajudam a lembrar como a pessoa estava. */
 export type PreviaDoRegistro =
   | { tipo: "banco"; movimentoId: string; item: string; valor: number; categoria: Categoria; parcelas: number | null; dia?: string; loja?: string }
-  | { tipo: "completar"; compraId: string; item: string; valor: number; categoria: Categoria; dia?: string; loja?: string };
+  | { tipo: "completar"; compraId: string; item: string; valor: number; categoria: Categoria; dia?: string; loja?: string }
+  | { tipo: "pensada"; pensadaId: string; item: string; valor: number; categoria: Categoria; parcelas: number | null; dia?: undefined; loja?: undefined };
 
 const AbrirRegistro = createContext<(previa?: PreviaDoRegistro) => void>(() => {});
 

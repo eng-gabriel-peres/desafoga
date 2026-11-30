@@ -53,7 +53,7 @@ const soNumero = (t: string) => t.replace(/[^\d.,]/g, "").slice(0, 16);
  * alcance do polegar. No celular o meio rola sozinho se faltar altura (a
  * página nunca rola).
  */
-function Passo({
+export function Passo({
   titulo,
   apoio,
   children,
