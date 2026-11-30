@@ -3,6 +3,8 @@ import type { CompraPensada } from "@/lib/finance";
 import {
   PASSO,
   categoriaDoTipo,
+  conferirParcela,
+  passoAoReabrir,
   pensadaParaRever,
   iconeDoTipo,
   mesCurto,
@@ -183,5 +185,24 @@ describe("cartão da Hoje", () => {
     expect(pensadaParaRever(lista, "2026-11-30")?.id).toBe("c");
     expect(pensadaParaRever(lista, "2026-12-03")?.id).toBe("a");
     expect(pensadaParaRever([pensada("d", "comprar", "2026-11-30")], "2026-12-01")).toBeNull();
+  });
+});
+
+describe("achados da revisão na tela", () => {
+  it("I-5: parcela que dá juros acima de 20% ao mês é tratada como digitação errada", () => {
+    expect(conferirParcela(100_000, 10, 25_000)).toBe("alta");
+    expect(conferirParcela(750_000, 12, 177_900)).toBe("alta");
+    expect(conferirParcela(750_000, 12, 77_900)).toBeNull();
+    expect(conferirParcela(100_000, 10, 9_000)).toBe("baixa");
+  });
+
+  it("I-4: compra pensada reaberta com valor fora da faixa volta para a pergunta do valor", () => {
+    const base: CompraPensada = {
+      id: "x", item: "Apartamento", tipo: "casa", valor: 1_000_000_000, parcelas: 1, taxaMensal: 0, necessidade: null, veredito: "nao-compraria",
+      decisao: null, metaId: null, compraId: null, lembrarEm: null, criadaEm: "2026-11-27T12:00:00.000Z", decididaEm: null,
+    };
+    expect(passoAoReabrir(base, true)).toBe(PASSO.valor);
+    expect(passoAoReabrir({ ...base, valor: 300_000 }, true)).toBe(PASSO.veredito);
+    expect(passoAoReabrir({ ...base, valor: 300_000 }, false)).toBe(PASSO.renda);
   });
 });

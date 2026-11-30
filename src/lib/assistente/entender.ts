@@ -43,7 +43,7 @@ export type Intencao =
   | { tipo: "metas" }
   | { tipo: "vontade-de-comprar" }
   /** "quero comprar um celular de 7500 em 12x": pensa em comprar (não comprou); item "" se não disse o quê. */
-  | { tipo: "posso-comprar"; item: string; valor: number | null; parcelas: number | null }
+  | { tipo: "posso-comprar"; item: string; valor: number | null; parcelas: number | null; parcelaInformada?: true }
   | { tipo: "livre" };
 
 const PALAVRA_SOLTA = "comprei|gastei|paguei|um|uma|uns|umas|de|do|da|dos|das|no|na|em|com|reais|real|por|pra|para|o|a|os|as";
@@ -101,22 +101,82 @@ function lerGuardar(t: string, nomesDasMetas: string[]): Intencao | null {
   return null;
 }
 
-/** Quem ainda vai comprar (no texto já normalizado, sem acento). */
-const PENSA_EM_COMPRAR = /(quero comprar|posso comprar|pensando em comprar|(to|tou|estou|t[aá]) querendo comprar|vou comprar)\b/;
+/** Quem ainda vai comprar (no texto já normalizado, sem acento). "Vou comprar" fica de fora: costuma ser compra do dia ("vou comprar pão"). */
+const PENSA_EM_COMPRAR = /(quero comprar|posso comprar|pensando em comprar|(to|tou|estou|ta) querendo comprar)\b/;
+/** "não posso comprar nada", "não tô querendo comprar": não é pedido de simulação. */
+const NAO_VAI_COMPRAR = /\bnao (posso|quero|vou|to|tou|estou|ta)( querendo)? comprar\b|pensando em nao comprar/;
 /** A mesma frase no texto original (com acento), para tirar do nome da compra. */
-const PENSA_EM_COMPRAR_ORIGINAL = /^.*?(quero comprar|posso comprar|pensando em comprar|(t[oô]|tou|estou|t[aá]) querendo comprar|vou comprar)\b/i;
+const PENSA_EM_COMPRAR_ORIGINAL = /^.*?(quero comprar|posso comprar|pensando em comprar|(t[oô]|tou|estou|t[aá]) querendo comprar)\b/i;
+const NUMERO = "(\\d[\\d.,]*(?:\\s*(?:mil|k)\\b)?)";
+/** "12x de 650", "em 3 vezes de R$ 300": a pessoa já disse a parcela. */
+const PARCELA_COM_VALOR = new RegExp(`(?:em\\s+)?(\\d{1,2})\\s*(?:x|vezes)\\s+(?:de\\s+)?(?:r\\$\\s*)?${NUMERO}`, "i");
 /** "em 12x", "12 x", "em 3 vezes". */
 const PARCELAS = /(?:em\s+)?(\d{1,2})\s*(?:x\b|vezes\b)/i;
+const A_VISTA = /(?<!\p{L})(?:[àa] vista|avista)(?!\p{L})/iu;
+/** O preço vem depois de "de", "por", "R$" ou "custa": "iphone 15 de 7000", "tv 55 polegadas por 3000". */
+const PRECO = new RegExp(`(?:\\bde|\\bpor|r\\$|\\bcusta(?:ndo)?)\\s*(?:r\\$\\s*)?${NUMERO}`, "gi");
+/** Número solto (não grudado em letra, como "ps5", nem medida, como "55 polegadas"). */
+const NUMERO_SOLTO = /(?<![\p{L}\d])\d[\d.,]*(?:\s*(?:mil|k)\b)?(?![\p{L}\d])(?!\s*(?:polegadas|pol\b|gb\b|tb\b|cm\b|"))/giu;
 
-/** "quero comprar um tênis em 3 vezes de 300" -> item "Tênis", valor 30000, parcelas 3. */
+/** Tira artigos e preposições soltos das pontas, sem tirar números do nome ("iphone 15", "ps5"). */
+function limparNome(texto: string): string {
+  let nome = texto.replace(/[?!.]/g, " ").replace(/\s+/g, " ").trim().toLowerCase();
+  for (let antes = ""; antes !== nome; ) {
+    antes = nome;
+    nome = nome.replace(NO_COMECO, "").replace(NO_FIM, "").trim();
+  }
+  if (new RegExp(`^(${PALAVRA_SOLTA})?$`).test(nome)) return "";
+  return nome.charAt(0).toUpperCase() + nome.slice(1);
+}
+
+/** "quero comprar um iphone 15 de 7000 em 12x" -> item "Iphone 15", valor 700000, parcelas 12. */
 function lerPossoComprar(texto: string): Extract<Intencao, { tipo: "posso-comprar" }> {
-  const depois = texto.replace(PENSA_EM_COMPRAR_ORIGINAL, " ");
-  const p = PARCELAS.exec(depois);
-  const parcelas = p ? Number(p[1]) : null;
-  const semParcelas = depois.replace(PARCELAS, " ");
-  const valor = lerValorEmReais(normalizar(semParcelas));
-  const nome = nomeDaCompra(semParcelas);
-  return { tipo: "posso-comprar", item: nome === "Compra" ? "" : nome, valor, parcelas: parcelas && parcelas >= 1 ? parcelas : null };
+  let resto = texto.replace(PENSA_EM_COMPRAR_ORIGINAL, " ");
+  let parcelas: number | null = null;
+  let valor: number | null = null;
+  let parcelaInformada = false;
+
+  const comValor = PARCELA_COM_VALOR.exec(resto);
+  const v = comValor ? lerValorEmReais(normalizar(comValor[2])) : null;
+  if (comValor && v) {
+    parcelas = Number(comValor[1]);
+    valor = parcelas * v;
+    parcelaInformada = true;
+    resto = resto.replace(comValor[0], " ");
+  } else {
+    const p = PARCELAS.exec(resto);
+    if (p) {
+      parcelas = Number(p[1]);
+      resto = resto.replace(p[0], " ");
+    }
+  }
+  if (A_VISTA.test(resto)) {
+    parcelas = parcelas ?? 1;
+    resto = resto.replace(A_VISTA, " ");
+  }
+  if (valor === null) {
+    const precos = [...resto.matchAll(PRECO)];
+    const preco = precos.at(-1);
+    if (preco) {
+      valor = lerValorEmReais(normalizar(preco[1]));
+      resto = resto.replace(preco[0], " ");
+    } else {
+      // Sem "de/por": o maior número solto ("quero comprar celular 7500").
+      const soltos = [...resto.matchAll(NUMERO_SOLTO)].map((m) => ({ m: m[0], v: lerValorEmReais(normalizar(m[0])) ?? 0 }));
+      const maior = soltos.sort((a, b) => b.v - a.v)[0];
+      if (maior?.v) {
+        valor = maior.v;
+        resto = resto.replace(maior.m, " ");
+      }
+    }
+  }
+  return {
+    tipo: "posso-comprar",
+    item: limparNome(resto),
+    valor,
+    parcelas: parcelas && parcelas >= 1 ? parcelas : null,
+    ...(parcelaInformada ? { parcelaInformada: true as const } : {}),
+  };
 }
 
 export function entender(texto: string, nomesDasMetas: string[] = []): Intencao {
@@ -128,7 +188,7 @@ export function entender(texto: string, nomesDasMetas: string[] = []): Intencao 
 
   const ehCompra = /^(comprei|gastei)\b/.test(t);
   // Antes da compra e dos juros: "quero comprar celular 7500 em 12x sem juros" não é compra feita nem dúvida de juros.
-  if (!ehCompra && PENSA_EM_COMPRAR.test(t)) return lerPossoComprar(texto);
+  if (!ehCompra && PENSA_EM_COMPRAR.test(t) && !NAO_VAI_COMPRAR.test(t)) return lerPossoComprar(texto);
   const valor = lerValorEmReais(t);
   if (!ehCompra && valor && /(a mais|extra|e se eu pagar|pagar mais)/.test(t)) {
     return { tipo: "extra", valor };

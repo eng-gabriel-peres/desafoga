@@ -27,6 +27,9 @@ import {
   tipoPeloItem,
   totaisDoMes,
   TAXA_QUANDO_NAO_SABE,
+  TAMANHO_DO_ITEM,
+  VALOR_MAXIMO,
+  VALOR_MINIMO,
   type DadosDaSimulacao,
   type NovaCompraPensada,
   NOME_DA_CATEGORIA_DA_CONTA,
@@ -459,27 +462,39 @@ export function iniciarRegistro(compras: CompraContada[]): Resultado {
 const TITULO_CURTO = { cabe: "Cabe no seu mês", "atrasa-metas": "Cabe, mas atrasa suas metas", "nao-compraria": "Eu não compraria agora", esperaria: "Eu esperaria" } as const;
 const porcento = (taxa: number) => `${(taxa * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`;
 
-/** "À vista" -> 1; "12x", "em 10 vezes", "10" -> n; "parcelado" sem número -> 0 (pergunta quantas); null se não entendeu. */
+/**
+ * Resposta curta a "À vista ou parcelado?": "à vista" -> 1; "12x", "em 10 vezes", "10" -> n;
+ * "parcelado" sem número -> 0 (pergunta quantas). Qualquer outra coisa -> null ("almoço 12" é outra conversa).
+ */
 function lerParcelas(texto: string): number | null {
-  const t = normalizar(texto);
-  if (/\b(a vista|avista)\b/.test(t)) return 1;
-  const n = /(\d{1,2})\s*(x|vezes)?\b/.exec(t);
-  if (n && Number(n[1]) >= 1 && Number(n[1]) <= 24) return Number(n[1]);
-  if (/parcel/.test(t)) return 0;
+  const t = normalizar(texto).replace(/[.!]/g, "").trim();
+  if (/^(a vista|avista)$/.test(t)) return 1;
+  const n = /^(em\s+)?(\d{1,2})\s*(x|vezes)?$/.exec(t);
+  if (n && Number(n[2]) >= 1 && Number(n[2]) <= 24) return Number(n[2]);
+  if (/^(e )?parcelad[oa]$/.test(t)) return 0;
   return null;
 }
 
+/** Mensagem que é outra coisa (registrar, pagar, guardar…), não o valor que a Luana perguntou. */
+const OUTRO_ASSUNTO = /^(eu )?(ja )?(comprei|gastei|paguei|guardei|juntei|economizei|separei)\b/;
+
 /** O que veio na mensagem: pergunta o que falta ou dá o veredito. */
-function possoComprar(ctx: ContextoAssistente, item: string, valor: number | null, parcelas: number | null): Resultado {
+function possoComprar(ctx: ContextoAssistente, item: string, valor: number | null, parcelas: number | null, parcelaInformada = false): Resultado {
   const nome = item || "Compra";
   if (valor === null) return so({ etapa: "posso-comprar-valor", item: nome, parcelas }, { texto: `Vamos ver se cabe. Quanto custa${item ? ` ${item.toLowerCase()}` : ""}?` });
   if (parcelas === null) {
     return so({ etapa: "posso-comprar-parcelas", item: nome, valor }, { texto: "À vista ou parcelado?", respostasRapidas: [{ rotulo: "À vista" }, { rotulo: "Parcelado" }] });
   }
-  return vereditoNaConversa(ctx, nome, valor, Math.min(24, Math.max(1, parcelas)), parcelas > 1 ? TAXA_QUANDO_NAO_SABE : 0);
+  // Quem disse a parcela ("12x de 650") já paga isso: não soma juros por cima.
+  return vereditoNaConversa(ctx, nome, valor, Math.min(24, Math.max(1, parcelas)), parcelas > 1 && !parcelaInformada ? TAXA_QUANDO_NAO_SABE : 0);
 }
 
-function vereditoNaConversa(ctx: ContextoAssistente, item: string, valor: number, parcelas: number, taxaMensal: number): Resultado {
+function vereditoNaConversa(ctx: ContextoAssistente, nomeDito: string, valor: number, parcelas: number, taxaMensal: number): Resultado {
+  // Os mesmos limites da tela e da rota: fora deles, nada é guardado.
+  if (valor < VALOR_MINIMO || valor > VALOR_MAXIMO) {
+    return so(ESTADO_INICIAL, { texto: "O simulador vai de R$ 1 a R$ 1 milhão. Me conta o valor de uma compra nessa faixa que eu vejo se cabe." });
+  }
+  const item = nomeDito.slice(0, TAMANHO_DO_ITEM).trim();
   const tipo = tipoPeloItem(item) ?? "outra";
   // Sem renda não há veredito: a tela pergunta e já vem preenchida.
   if (!ctx.simulacao?.renda) {
@@ -511,14 +526,15 @@ function vereditoNaConversa(ctx: ContextoAssistente, item: string, valor: number
 
 /** Continua o "Posso comprar?" (valor, parcelas ou a decisão). Outra mensagem na decisão volta à conversa normal. */
 function continuarPossoComprar(estado: Extract<EstadoConversa, { etapa: `posso-comprar-${string}` }>, texto: string, ctx: ContextoAssistente): Resultado {
+  // Sem o que foi perguntado (ou com outro assunto), a conversa segue normal: a pessoa nunca fica presa aqui.
   if (estado.etapa === "posso-comprar-valor") {
-    const valor = lerValorEmReais(texto);
-    if (!valor) return so(estado, { texto: "Não entendi o valor. Escreva só o número, por exemplo: 2500" });
+    const valor = OUTRO_ASSUNTO.test(normalizar(texto)) ? null : lerValorEmReais(texto);
+    if (!valor) return responder(ESTADO_INICIAL, texto, ctx);
     return possoComprar(ctx, estado.item, valor, estado.parcelas);
   }
   if (estado.etapa === "posso-comprar-parcelas") {
     const n = lerParcelas(texto);
-    if (n === null) return so(estado, { texto: "À vista ou parcelado?", respostasRapidas: [{ rotulo: "À vista" }, { rotulo: "Parcelado" }] });
+    if (n === null) return responder(ESTADO_INICIAL, texto, ctx);
     if (n === 0) return so(estado, { texto: "Em quantas vezes? Por exemplo: 10x" });
     return possoComprar(ctx, estado.item, estado.valor, n);
   }
@@ -608,7 +624,7 @@ export function responder(estado: EstadoConversa, texto: string, ctx: ContextoAs
     case "posso-comprar":
       // Desligado, quem pensa em comprar recebe o acolhimento de sempre (e nada é registrado).
       if (!recursoLigado("posso-comprar")) return so(estado, { texto: respostaVontade(ctx) });
-      return possoComprar(ctx, intencao.item, intencao.valor, intencao.parcelas);
+      return possoComprar(ctx, intencao.item, intencao.valor, intencao.parcelas, intencao.parcelaInformada);
     default:
       return so(estado, { texto: respostaLivre(ctx, texto) });
   }

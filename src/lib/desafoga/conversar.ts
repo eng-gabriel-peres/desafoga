@@ -8,6 +8,7 @@
  * ela lê gastos escritos do jeito da pessoa e conversa usando a memória dos
  * profissionais e os números do sistema. Sem IA, as regras respondem tudo.
  */
+import { recursoLigado } from "@/lib/recursos";
 import { lerValorEmReais } from "@/lib/dinheiro";
 import { montarContexto } from "@/lib/assistente/contexto";
 import {
@@ -116,7 +117,9 @@ export async function conversar(
   const porRegra =
     intencao.tipo === "sofrimento" ||
     estado.etapa !== "livre" ||
-    ["plano", "extra", "juros", "resumo", "guardar", "metas", "pagar", "posso-comprar"].includes(intencao.tipo) ||
+    ["plano", "extra", "juros", "resumo", "guardar", "metas", "pagar"].includes(intencao.tipo) ||
+    // Com o Posso comprar? ligado, a regra responde (a IA não pode ler como compra feita); desligado, a IA conversa como antes.
+    (intencao.tipo === "posso-comprar" && recursoLigado("posso-comprar")) ||
     !ia;
 
   if (porRegra) {

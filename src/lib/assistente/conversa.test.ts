@@ -347,7 +347,8 @@ describe("posso comprar? na conversa", () => {
     expect(entender("quero comprar celular 7500")).toMatchObject({ tipo: "posso-comprar", valor: 750000 });
     expect(entender("comprei celular 7500")).toMatchObject({ tipo: "compra" });
     expect(entender("to pensando em comprar")).toEqual({ tipo: "posso-comprar", item: "", valor: null, parcelas: null });
-    expect(entender("tô querendo comprar um tênis em 3 vezes de 300")).toMatchObject({ tipo: "posso-comprar", item: "Tênis", valor: 30000, parcelas: 3 });
+    // "3 vezes de 300": 300 é a parcela (achado I-2 da revisão), o total é 900.
+    expect(entender("tô querendo comprar um tênis em 3 vezes de 300")).toMatchObject({ tipo: "posso-comprar", item: "Tênis", valor: 90000, parcelas: 3 });
   });
 
   const dadosDaAna = {
@@ -405,5 +406,58 @@ describe("posso comprar? na conversa", () => {
     const r = responder(ESTADO_INICIAL, "quero comprar um celular de 7500 em 12x", { ...ctx, simulacao: { ...dadosDaAna, renda: null } });
     expect(r.efeitos).toEqual([]);
     expect(r.respostas[0].respostasRapidas).toEqual([{ rotulo: "Ver os caminhos", href: "/app/posso-comprar?item=Celular&valor=7500&parcelas=12" }]);
+  });
+});
+
+describe("posso comprar? — achados da revisão", () => {
+  const dadosDaAna = {
+    renda: { valor: 1_500_000, dia: 5 }, contas: ana.contas, dividas: ana.dividas, plano: ana.plano, parceladas: [], cartoes: [],
+    metas: ana.metas, compras: ana.compras, orcamentos: ana.orcamentos, decididas: [],
+  };
+  const comSimulacao: ContextoAssistente = { ...ctx, simulacao: dadosDaAna };
+
+  it("I-2: lê o preço certo (número depois de 'de/por', modelo no nome, parcela informada)", () => {
+    expect(entender("quero comprar um iphone 15 de 7000 em 12x")).toMatchObject({ tipo: "posso-comprar", item: "Iphone 15", valor: 700000, parcelas: 12 });
+    expect(entender("quero comprar um ps5 de 4000")).toMatchObject({ item: "Ps5", valor: 400000 });
+    expect(entender("posso comprar uma tv 55 polegadas por 3000?")).toMatchObject({ item: "Tv 55 polegadas", valor: 300000 });
+    expect(entender("quero comprar 2 pares de tênis de 300")).toMatchObject({ valor: 30000 });
+    // "12x de 650": 650 é a parcela; o total é 12 × 650, sem juros a mais.
+    expect(entender("quero comprar celular 12x de 650")).toMatchObject({ item: "Celular", valor: 780000, parcelas: 12, parcelaInformada: true });
+    expect(entender("tô querendo comprar um tênis em 3 vezes de 300")).toMatchObject({ item: "Tênis", valor: 90000, parcelas: 3, parcelaInformada: true });
+    expect(entender("quero comprar uma geladeira de 3000 à vista")).toMatchObject({ item: "Geladeira", valor: 300000, parcelas: 1 });
+  });
+
+  it("I-2: com a parcela informada, não soma juros", () => {
+    const r = responder(ESTADO_INICIAL, "quero comprar celular 12x de 650", comSimulacao);
+    expect(r.efeitos[0]).toMatchObject({ tipo: "pensar-compra", compra: { valor: 780000, parcelas: 12, taxaMensal: 0 } });
+    expect(r.respostas[0].texto).toContain("12x de R$ 650,00");
+    expect(r.respostas[0].texto).not.toContain("contei 3%");
+  });
+
+  it("I-3: negação e 'vou comprar' não abrem o simulador", () => {
+    expect(entender("não posso comprar nada esse mês")).not.toMatchObject({ tipo: "posso-comprar" });
+    expect(entender("vou comprar pão")).not.toMatchObject({ tipo: "posso-comprar" });
+  });
+
+  it("I-3: outra mensagem no meio sai do simulador e segue a conversa", () => {
+    const valor: EstadoConversa = { etapa: "posso-comprar-valor", item: "Celular", parcelas: null };
+    const comprei = responder(valor, "comprei pão 8", comSimulacao);
+    expect(comprei.estado).toMatchObject({ etapa: "emocao", compras: [{ item: "Pão", valor: 800 }] });
+    expect(responder(valor, "minha fatura veio alta", comSimulacao).estado).toEqual(ESTADO_INICIAL);
+    expect(responder(valor, "7500", comSimulacao).estado).toMatchObject({ etapa: "posso-comprar-parcelas", valor: 750000 });
+    const parcelas: EstadoConversa = { etapa: "posso-comprar-parcelas", item: "Celular", valor: 200000 };
+    expect(responder(parcelas, "almoço 12", comSimulacao).estado).toMatchObject({ etapa: "emocao" });
+    expect(responder(parcelas, "como estão minhas metas?", comSimulacao).estado).toEqual(ESTADO_INICIAL);
+    expect(responder(parcelas, "12", comSimulacao).estado).toMatchObject({ etapa: "posso-comprar-decisao", parcelas: 12 });
+    expect(responder(parcelas, "À vista", comSimulacao).estado).toMatchObject({ etapa: "posso-comprar-decisao", parcelas: 1 });
+  });
+
+  it("I-4: fora de R$ 1 a R$ 1 milhão não guarda nada; nome longo é cortado", () => {
+    const caro = responder(ESTADO_INICIAL, "quero comprar um apartamento de 10.000.000 à vista", comSimulacao);
+    expect(caro.efeitos).toEqual([]);
+    expect(caro.respostas[0].texto).toContain("R$ 1 milhão");
+    const longo = responder(ESTADO_INICIAL, `quero comprar ${"um aparelho muito especial ".repeat(4)}de 500 à vista`, comSimulacao);
+    const e = longo.efeitos[0];
+    expect(e?.tipo === "pensar-compra" && e.compra.item.length).toBeLessThanOrEqual(60);
   });
 });

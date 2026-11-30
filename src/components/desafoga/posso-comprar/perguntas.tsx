@@ -28,6 +28,7 @@ import {
   TIPOS,
   VALOR_MAXIMO,
   VALOR_MINIMO,
+  conferirParcela,
   reaisRedondos,
   taxaDaCompra,
   textoDoValor,
@@ -282,8 +283,9 @@ export function PassoParcelas({
   const taxa = parcelado ? taxaDaCompra({ parcelas: n, jurosInformados: juros ?? undefined, taxaMensal: taxaInformada }) : 0;
   const conta = parcelado && juros && (juros !== "sim" || parcelaInformada > 0) ? parcelaDaCompra(valor, n, taxa) : null;
   // "Sim" com uma parcela que nem chega ao valor dividido: não é juros, é erro de digitação.
-  const parcelaBaixa = juros === "sim" && parcelaInformada > 0 && parcelaInformada * n < valor;
-  const pronto = parcelado === false || (parcelado === true && !!juros && (juros !== "sim" || (parcelaInformada > 0 && !parcelaBaixa)));
+  const foraDaFaixa = juros === "sim" && parcelaInformada > 0 ? conferirParcela(valor, n, parcelaInformada) : null;
+  const parcelaBaixa = foraDaFaixa === "baixa";
+  const pronto = parcelado === false || (parcelado === true && !!juros && (juros !== "sim" || (parcelaInformada > 0 && !foraDaFaixa)));
 
   function enviar() {
     if (!pronto) return;
@@ -380,6 +382,8 @@ export function PassoParcelas({
           <div className="mt-3 min-h-[3.1rem] text-center" aria-live="polite">
             {parcelaBaixa ? (
               <p className="font-bold text-bad">Essa parcela dá menos que {reais(valor)} no total. Confira o valor.</p>
+            ) : foraDaFaixa === "alta" ? (
+              <p className="font-bold text-bad">Essa parcela daria mais de 20% de juros ao mês. Confira o valor de cada parcela.</p>
             ) : conta ? (
               <>
                 <p className="text-[1.1rem] font-bold">

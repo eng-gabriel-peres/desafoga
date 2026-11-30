@@ -27,6 +27,7 @@ import {
   itemDoTipo,
   metaDoCaminho,
   passoAnterior,
+  passoAoReabrir,
   passosComPergunta,
   sugestaoDaDecisao,
 } from "../posso-comprar/compra";
@@ -103,14 +104,12 @@ export function TelaPossoComprar({ consulta }: { consulta: Consulta }) {
       setEstado({ passo: PASSO.tipo, compra: daUrl });
     } else {
       const guardada = compraDaPensada(p);
-      setPensadaAberta(p.id);
-      if (dados.renda) {
-        setSimulacao(simularCompra(guardada, dados, agora));
-        setEstado({ passo: PASSO.veredito, compra: guardada });
-      } else {
-        setPediuRenda(true);
-        setEstado({ passo: PASSO.renda, compra: guardada });
-      }
+      const destino = passoAoReabrir(p, !!dados.renda);
+      // Valor fora da faixa (guardado antes dos limites): pergunta o valor de novo e guarda uma compra nova.
+      if (destino !== PASSO.valor) setPensadaAberta(p.id);
+      if (destino === PASSO.veredito) setSimulacao(simularCompra(guardada, dados, agora));
+      if (destino === PASSO.renda) setPediuRenda(true);
+      setEstado({ passo: destino, compra: guardada });
     }
   }
 
@@ -206,10 +205,12 @@ export function TelaPossoComprar({ consulta }: { consulta: Consulta }) {
   function voltar() {
     if (passo <= PASSO.tipo) return router.push(SAIDA);
     if (passo > PASSO.veredito) return ir(passoAnterior(passo, pediuRenda, decisaoDireta));
-    // Voltar do veredito muda a compra: a próxima análise guarda uma compra pensada nova.
+    // Voltar do veredito pode mudar a compra: a próxima análise guarda uma compra pensada nova
+    // (também quando ela foi reaberta pelo link, para a decisão não cair nos valores antigos).
     if (passo >= PASSO.analisando) {
       setSimulacao(null);
-      if (!pensadaAberta) pensada.current = null;
+      setPensadaAberta(null);
+      pensada.current = null;
     }
     ir(passoAnterior(passo, pediuRenda));
   }

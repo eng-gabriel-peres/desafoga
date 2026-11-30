@@ -6,6 +6,7 @@
 import { lerValorEmReais } from "@/lib/dinheiro";
 import {
   TAXA_QUANDO_NAO_SABE,
+  taxaPelaParcela,
   tipoPeloItem,
   type Caminho,
   type Categoria,
@@ -22,11 +23,8 @@ import type { MetaEditada } from "@/services/tipos";
 export { tipoPeloItem };
 import { reais } from "@/lib/formatar";
 
-/** R$ 1 a R$ 1 milhão, como a rota aceita. */
-export const VALOR_MINIMO = 100;
-export const VALOR_MAXIMO = 100_000_000;
-export const MAX_PARCELAS = 24;
-export const TAMANHO_DO_ITEM = 60;
+export { MAX_PARCELAS, TAMANHO_DO_ITEM, VALOR_MAXIMO, VALOR_MINIMO } from "@/lib/finance";
+import { MAX_PARCELAS, TAMANHO_DO_ITEM, VALOR_MAXIMO, VALOR_MINIMO } from "@/lib/finance";
 
 /** Passos da tela. 5 (renda) só aparece para quem não tem renda salva; 7 é o veredito. */
 export const PASSO = { tipo: 1, valor: 2, parcelas: 3, necessidade: 4, renda: 5, analisando: 6, veredito: 7, caminhos: 8, decisao: 9, fim: 10 } as const;
@@ -194,4 +192,19 @@ export function mesCurto(anoMes: string): string {
 export function pensadaParaRever(pensadas: CompraPensada[], hoje: string): CompraPensada | null {
   const prontas = pensadas.filter((p) => p.decisao === "amanha" && p.lembrarEm !== null && p.lembrarEm <= hoje);
   return prontas.sort((a, b) => (b.lembrarEm ?? "").localeCompare(a.lembrarEm ?? ""))[0] ?? null;
+}
+
+/** Maior taxa que a rota guarda (20% ao mês): acima disso, quase sempre é a parcela digitada errada. */
+export const TAXA_MAXIMA = 0.2;
+
+/** "Sim, tem juros" com a parcela informada: "baixa" (dá menos que o valor) ou "alta" (juros acima de 20% ao mês). */
+export function conferirParcela(valor: number, parcelas: number, parcela: number): "baixa" | "alta" | null {
+  if (parcela * parcelas < valor) return "baixa";
+  return taxaPelaParcela(valor, parcelas, parcela) > TAXA_MAXIMA ? "alta" : null;
+}
+
+/** Onde reabrir uma compra pensada: valor fora da faixa volta à pergunta do valor; sem renda, pergunta a renda. */
+export function passoAoReabrir(p: CompraPensada, temRenda: boolean): number {
+  if (!compraCompleta(compraDaPensada(p))) return PASSO.valor;
+  return temRenda ? PASSO.veredito : PASSO.renda;
 }

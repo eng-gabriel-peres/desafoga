@@ -13,6 +13,11 @@ import { proximosMeses, type CartaoNoMes } from "./proximos-meses";
 import type { Categoria, Compra, ContaFixa, Divida, Estrategia, Meta, Orcamento, Renda } from "./tipos";
 
 export const TAXA_QUANDO_NAO_SABE = 0.03;
+/** R$ 1 a R$ 1 milhão, como a rota aceita (tela e conversa usam os mesmos limites). */
+export const VALOR_MINIMO = 100;
+export const VALOR_MAXIMO = 100_000_000;
+export const MAX_PARCELAS = 24;
+export const TAMANHO_DO_ITEM = 60;
 /** Folga mínima: fração da renda que tem que sobrar. */
 export const FOLGA = 0.1;
 /** Dívida acima disto ao mês (2%) é "cara". */

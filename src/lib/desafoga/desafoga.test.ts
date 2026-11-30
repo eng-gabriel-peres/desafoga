@@ -127,6 +127,19 @@ describe("conversa da Luana com IA", () => {
     expect(ia.sistemas[0]).not.toContain("conflito no trabalho");
   });
 
+  it("I-1: com o Posso comprar? desligado, quem pensa em comprar conversa com a IA (como antes)", async () => {
+    const antes = process.env.NEXT_PUBLIC_RECURSOS_DESLIGADOS;
+    process.env.NEXT_PUBLIC_RECURSOS_DESLIGADOS = "posso-comprar";
+    try {
+      const ana = anaEmMemoria();
+      const ia = iaFalsa(leitura({ intencao: "outro" }), "Que carinho com a sua mãe.");
+      const [r] = await conversar(ana.dados, "ana", "app", "to pensando em comprar um presente pra minha mãe, o que acha?", { ia, agora: AGORA });
+      expect(r.texto).toBe("Que carinho com a sua mãe.");
+    } finally {
+      process.env.NEXT_PUBLIC_RECURSOS_DESLIGADOS = antes;
+    }
+  });
+
   it("simulação e sofrimento não passam pela IA", async () => {
     const ana = anaEmMemoria();
     const ia = iaFalsa(leitura({}));
