@@ -29,7 +29,7 @@ import type {
   Renda,
   Rotina,
 } from "./tipos";
-import type { CompraPensada, DecisaoDaCompra, NovaCompraPensada } from "@/lib/finance";
+import type { CompraPensada, DadosDaSimulacao, DecisaoDaCompra, NovaCompraPensada } from "@/lib/finance";
 import type { CampoDaDivida, CompraParcelada, ModoCompras } from "@/lib/banco/tipos";
 import type { Categoria, DadosDoBanco, LeituraDeDocumento, Necessidade, ResultadoDaSincronizacao } from "./tipos";
 import type { ConfigDosAvisos, Conquista, IconeDaConquista, TipoDeConquista } from "./tipos";
@@ -128,6 +128,8 @@ export interface MetasService {
 
 export interface ComprasPensadasService {
   listar(pessoaId: string): Promise<CompraPensada[]>;
+  /** O que o simulador lê da pessoa (renda, contas, metas, compras…), para calcular na tela. */
+  dados(pessoaId: string): Promise<DadosDaSimulacao>;
   pensar(pessoaId: string, c: NovaCompraPensada): Promise<CompraPensada>;
   /** `undefined` mantém a meta ou a compra ligadas; `null` tira. */
   decidir(pessoaId: string, id: string, d: { decisao: DecisaoDaCompra; metaId?: string | null; compraId?: string | null }): Promise<CompraPensada>;

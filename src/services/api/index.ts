@@ -141,6 +141,7 @@ export const servicosDaApi: Servicos = {
   },
   comprasPensadas: {
     listar: (id) => chamar("comprasPensadas.listar", [id]),
+    dados: (id) => chamar("comprasPensadas.dados", [id]),
     pensar: (id, c) => chamar("comprasPensadas.pensar", [id, c], true),
     decidir: (id, compraId, d) => chamar("comprasPensadas.decidir", [id, compraId, d], true),
   },

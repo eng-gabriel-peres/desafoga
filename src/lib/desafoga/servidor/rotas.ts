@@ -498,6 +498,10 @@ const ACOES = {
     exigirAPropriaPessoa(sessao, p);
     return repo.comprasPensadas(p);
   }),
+  "comprasPensadas.dados": acao(z.tuple([id]), async ([p], { sessao }) => {
+    exigirAPropriaPessoa(sessao, p);
+    return repo.dadosDaSimulacao(p);
+  }),
   "comprasPensadas.pensar": acao(
     z.tuple([
       id,

@@ -40,8 +40,10 @@ export function Moldura({ area, children }: { area: Area; children: ReactNode })
   const itens = itensDoMenu(area, pacienteId);
   const agora = useAgora();
   const comPaciente = temPaciente(caminho);
-  /** O chat ocupa a altura toda, como no WhatsApp. */
-  const telaCheia = caminho === "/app/assistente";
+  /** O chat e o "Posso comprar?" ocupam a altura toda no celular, como no WhatsApp. */
+  const telaCheia = caminho === "/app/assistente" || caminho === "/app/posso-comprar";
+  /** No desktop, só o chat fica sem o cabeçalho: o "Posso comprar?" é uma coluna no layout normal. */
+  const semCabecalho = caminho === "/app/assistente";
 
   const { titulo, subtitulo } =
     caminho === "/app/hoje" && eu.pessoa
@@ -107,7 +109,7 @@ export function Moldura({ area, children }: { area: Area; children: ReactNode })
       <div className="min-w-0 desk:flex desk:flex-col">
         {/* Desktop: cabeçalho com o título da tela */}
         {/* No chat, o cabeçalho da Luana faz o papel de título: a conversa ocupa a tela toda. */}
-        <header className={`sticky top-0 z-15 hidden items-center gap-3.5 border-b border-line bg-bg px-9 pt-5 pb-4 ${telaCheia ? "" : "desk:flex"}`}>
+        <header className={`sticky top-0 z-15 hidden items-center gap-3.5 border-b border-line bg-bg px-9 pt-5 pb-4 ${semCabecalho ? "" : "desk:flex"}`}>
           <div>
             <h1 className="text-[1.55rem] leading-tight font-bold">{titulo}</h1>
             {subtitulo && <p className="mt-0.5 text-[0.92rem] text-muted">{subtitulo}</p>}
@@ -123,8 +125,10 @@ export function Moldura({ area, children }: { area: Area; children: ReactNode })
           id="conteudo"
           tabIndex={-1}
           className={`mx-auto w-full outline-none ${
-            telaCheia
+            semCabecalho
               ? ""
+              : telaCheia
+              ? "desk:max-w-[1280px] desk:px-9 desk:pt-7 desk:pb-14"
               : "max-w-[620px] px-4 pt-4.5 pb-32 desk:max-w-[1280px] desk:px-9 desk:pt-7 desk:pb-14"
           }`}
         >
