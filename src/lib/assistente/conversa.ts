@@ -557,6 +557,29 @@ function continuarPossoComprar(estado: Extract<EstadoConversa, { etapa: `posso-c
   return responder(ESTADO_INICIAL, texto, ctx);
 }
 
+/**
+ * A mensagem é claramente outro assunto (plano, juros, metas, uma compra nova…),
+ * e não a resposta da pergunta do registro. Número solto ("3") e conversa livre não contam.
+ */
+function ehOutroAssunto(texto: string, ctx: ContextoAssistente): boolean {
+  const i = entender(texto, ctx.metas.map((m) => m.nome));
+  if (i.tipo === "livre" || i.tipo === "sofrimento") return false;
+  if (i.tipo === "compra") return /^(eu )?(ja )?(comprei|gastei)\b/.test(normalizar(texto));
+  return true;
+}
+
+/** Junta duas respostas: a do registro que terminou e a do assunto novo. */
+function emSeguida(primeiro: Resultado, depois: Resultado): Resultado {
+  return { estado: depois.estado, respostas: [...primeiro.respostas, ...depois.respostas], efeitos: [...primeiro.efeitos, ...depois.efeitos] };
+}
+
+/** Sai de um registro pela metade (sem gravar nada) avisando, e responde o assunto novo. */
+function deixarDeLado(compras: CompraContada[], texto: string, ctx: ContextoAssistente): Resultado {
+  const nomes = compras.map((c) => c.item).join(", ");
+  const aviso = so(ESTADO_INICIAL, { texto: `Deixei o registro de ${nomes} de lado. Se quiser anotar, me mande de novo.` });
+  return emSeguida(aviso, responder(ESTADO_INICIAL, texto, ctx));
+}
+
 /** Continua o registro de uma compra começado numa mensagem anterior. */
 function continuarCompra(estado: Exclude<EstadoConversa, { etapa: "livre" | `posso-comprar-${string}` }>, texto: string, ctx: ContextoAssistente): Resultado {
   if (estado.etapa === "meta") {
@@ -573,6 +596,7 @@ function continuarCompra(estado: Exclude<EstadoConversa, { etapa: "livre" | `pos
   if (estado.etapa === "emocao") {
     const naoLembra = naoLembraComoEstava(texto);
     const emocao = naoLembra ? null : lerEmocao(texto);
+    if (!naoLembra && !emocao && ehOutroAssunto(texto, ctx)) return deixarDeLado(estado.compras, texto, ctx);
     if (!naoLembra && !emocao) return so(estado, { texto: "Responda com um número de 1 a 5, toque numa carinha ou diga que não lembra.", respostasRapidas: RAPIDAS_EMOCAO });
     const pergunta = estado.compras.length === 1 ? "Essa compra era necessária?" : "Essas compras eram necessárias?";
     return so({ ...estado, etapa: "necessidade", emocao }, { texto: pergunta, respostasRapidas: RAPIDAS_NECESSIDADE });
@@ -581,10 +605,15 @@ function continuarCompra(estado: Exclude<EstadoConversa, { etapa: "livre" | `pos
     const cartoes = ctx.cartoes ?? [];
     const p = lerPagamento(texto, cartoes);
     if (p === "qual") return so(estado, { texto: "Em qual cartão?", respostasRapidas: cartoes.map((c) => ({ rotulo: c.nome })) });
+    // Outro assunto no meio: a compra já tem tudo, menos como pagou. Anota sem isso e responde o assunto.
+    if (p === undefined && ehOutroAssunto(texto, ctx)) {
+      return emSeguida(registrar(ctx, estado.compras, estado.emocao, estado.necessidade), responder(ESTADO_INICIAL, texto, ctx));
+    }
     if (p === undefined) return so(estado, { texto: "Foi no débito ou Pix, em dinheiro ou em qual cartão?", respostasRapidas: rapidasDoPagamento(ctx) });
     return registrar(ctx, estado.compras, estado.emocao, estado.necessidade, p);
   }
   const necessidade = lerNecessidade(texto);
+  if (!necessidade && ehOutroAssunto(texto, ctx)) return deixarDeLado(estado.compras, texto, ctx);
   if (!necessidade) return so(estado, { texto: "Responda Sim, Não ou Não sei.", respostasRapidas: RAPIDAS_NECESSIDADE });
   // Quem acompanha o dinheiro (cartão ou saldo): a compra cai na conta ou na fatura certa.
   if (ctx.acompanhaODinheiro) {

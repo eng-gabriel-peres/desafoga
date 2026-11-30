@@ -461,3 +461,32 @@ describe("posso comprar? — achados da revisão", () => {
     expect(e?.tipo === "pensar-compra" && e.compra.item.length).toBeLessThanOrEqual(60);
   });
 });
+
+describe("conversa não fica presa no meio de um registro", () => {
+  const comCartao: ContextoAssistente = { ...ctx, acompanhaODinheiro: true, cartoes: [{ id: "c1", nome: "Cartão Itaú" }] };
+  const compras = [{ item: "Almoço", valor: 2500 }];
+
+  it("em 'como você pagou?', outro assunto anota a compra sem a forma de pagamento e responde o assunto", () => {
+    const estado: EstadoConversa = { etapa: "pagamento", compras, emocao: 3, necessidade: "sim" };
+    const r = responder(estado, "plano", comCartao);
+    expect(r.efeitos).toEqual([expect.objectContaining({ tipo: "registrar-compra", compra: expect.objectContaining({ item: "Almoço", valor: 2500 }) })]);
+    expect(r.efeitos[0].tipo === "registrar-compra" && r.efeitos[0].compra.meio).toBeFalsy();
+    expect(r.respostas.at(-1)?.texto).toContain("Seu plano");
+    expect(r.estado).toEqual(ESTADO_INICIAL);
+    // A forma de pagamento continua funcionando.
+    expect(responder(estado, "Débito ou Pix", comCartao).efeitos[0]).toMatchObject({ compra: { meio: "conta" } });
+  });
+
+  it("em 'como você estava?' ou 'era necessária?', outro assunto claro sai do registro avisando", () => {
+    const emocao: EstadoConversa = { etapa: "emocao", compras };
+    const r = responder(emocao, "quanto eu pago de juros?", comCartao);
+    expect(r.estado).toEqual(ESTADO_INICIAL);
+    expect(r.respostas[0].texto).toContain("Almoço");
+    expect(r.efeitos).toEqual([]);
+    const nova = responder({ etapa: "necessidade", compras, emocao: 3 }, "gastei 40 no mercado", comCartao);
+    expect(nova.estado).toMatchObject({ etapa: "emocao", compras: [{ item: "Mercado", valor: 4000 }] });
+    // Resposta solta continua pedindo a carinha.
+    expect(responder(emocao, "hmm", comCartao).estado).toEqual(emocao);
+    expect(responder(emocao, "3", comCartao).estado).toMatchObject({ etapa: "necessidade" });
+  });
+});
