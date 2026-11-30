@@ -20,6 +20,8 @@ export interface ItemDoMenu {
   soDesktop?: boolean;
   /** Em vez de trocar de tela, abre o registro de compra por cima da atual. */
   abreRegistro?: boolean;
+  /** No celular, fica dentro do "Mais": na barra só cabem cinco itens com o rótulo legível. */
+  noMais?: boolean;
 }
 
 /** Telas do painel que não são de um paciente (eventos com várias pessoas). */
@@ -65,14 +67,14 @@ function todosOsItens(area: Area, pacienteId: string): ItemDoMenu[] {
     { href: "/painel", rotulo: "Pacientes", Icone: Users, ativo: (c) => c === "/painel" },
     { href: base, rotulo: "Resumo", Icone: ClipboardList, ativo: (c) => /^\/painel\/[^/]+$/.test(c) && !foraDoPaciente(c) },
     { href: `${base}/dividas`, rotulo: "Dívidas", Icone: Wallet, ativo: (c) => /^\/painel\/[^/]+\/dividas$/.test(c) },
-    { href: `${base}/contas`, rotulo: "Contas", Icone: CalendarCheck, ativo: (c) => /^\/painel\/[^/]+\/contas$/.test(c) },
-    { href: `${base}/metas`, rotulo: "Metas", Icone: Target, ativo: (c) => /^\/painel\/[^/]+\/metas/.test(c) },
-    { href: `${base}/memoria`, rotulo: "Memória", Icone: Brain, ativo: (c) => c.endsWith("/memoria") },
+    { href: `${base}/contas`, rotulo: "Contas", Icone: CalendarCheck, ativo: (c) => /^\/painel\/[^/]+\/contas$/.test(c), noMais: true },
+    { href: `${base}/metas`, rotulo: "Metas", Icone: Target, ativo: (c) => /^\/painel\/[^/]+\/metas/.test(c), noMais: true },
+    { href: `${base}/memoria`, rotulo: "Memória", Icone: Brain, ativo: (c) => c.endsWith("/memoria"), noMais: true },
     { href: `${base}/compras`, rotulo: "Compras", Icone: Receipt, ativo: (c) => c.endsWith("/compras") },
-    { href: `${base}/conquistas`, rotulo: "Conquistas", Icone: Trophy, ativo: (c) => c.endsWith("/conquistas") },
-    { href: `${base}/avisos`, rotulo: "Avisos", Icone: Bell, ativo: (c) => /^\/painel\/[^/]+\/avisos$/.test(c) },
-    { href: "/painel/conteudos", rotulo: "Conteúdos", Icone: Newspaper, ativo: (c) => c.startsWith("/painel/conteudos") },
-    { href: "/painel/eventos", rotulo: "Eventos", Icone: CalendarDays, ativo: (c) => c.startsWith("/painel/eventos") },
+    { href: `${base}/conquistas`, rotulo: "Conquistas", Icone: Trophy, ativo: (c) => c.endsWith("/conquistas"), noMais: true },
+    { href: `${base}/avisos`, rotulo: "Avisos", Icone: Bell, ativo: (c) => /^\/painel\/[^/]+\/avisos$/.test(c), noMais: true },
+    { href: "/painel/conteudos", rotulo: "Conteúdos", Icone: Newspaper, ativo: (c) => c.startsWith("/painel/conteudos"), noMais: true },
+    { href: "/painel/eventos", rotulo: "Eventos", Icone: CalendarDays, ativo: (c) => c.startsWith("/painel/eventos"), noMais: true },
   ];
 }
 

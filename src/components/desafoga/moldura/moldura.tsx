@@ -67,7 +67,7 @@ export function Moldura({ area, children }: { area: Area; children: ReactNode })
         <div className="mx-auto flex h-16 max-w-[620px] items-center gap-1 px-3">
           <div className="mr-auto flex min-w-0 items-center gap-2">
             <Marca />
-            {area === "responsavel" && <span className="truncate text-[0.85rem] font-bold text-muted">Painel</span>}
+            {area === "responsavel" && <span className="truncate text-[0.85rem] font-bold text-muted max-[350px]:hidden">Painel</span>}
           </div>
           <Sino area={area} />
           <MenuDoPerfil area={area} />

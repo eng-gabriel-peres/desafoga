@@ -265,6 +265,10 @@ summary {
 .aparecer {
   animation: aparecer 0.25s ease 0.08s both;
 }
+/* Fundo escurecido atrás do "Mais" da barra do celular: sem a espera. */
+.aparecer-ja {
+  animation: aparecer 0.18s ease both;
+}
 @keyframes aparecer {
   from {
     opacity: 0;
